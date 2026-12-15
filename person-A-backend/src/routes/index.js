@@ -1,0 +1,107 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
+import { requireAuth, optionalAuth } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import * as auth from '../controllers/auth.controller.js';
+import * as problems from '../controllers/problem.controller.js';
+import * as judge from '../controllers/judge.controller.js';
+import * as matches from '../controllers/match.controller.js';
+import * as users from '../controllers/user.controller.js';
+import * as challenges from '../controllers/challenge.controller.js';
+import * as contests from '../controllers/contest.controller.js';
+import * as assessments from '../controllers/assessment.controller.js';
+import { requireInternal } from '../middleware/internal.js';
+import { judgeStats } from '../judge/index.js';
+import { preflightStatus } from '../judge/preflight.js';
+import { env } from '../config/env.js';
+
+const router = Router();
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, standardHeaders: true, legacyHeaders: false });
+// Per-user limit on judge endpoints (keyed by user id, since requireAuth runs first)
+const judgeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => req.user.id,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { message: 'Too many runs. Slow down a little.' } },
+});
+
+router.get('/health', (_req, res) =>
+  res.json({
+    ok: true,
+    db: mongoose.connection.readyState === 1 ? 'up' : 'down',
+    judge: { mode: env.judgeMode, ...preflightStatus(), ...judgeStats() },
+  }),
+);
+
+// Auth
+router.post('/auth/register', authLimiter, validate(auth.registerSchema), auth.register);
+router.post('/auth/login', authLimiter, validate(auth.loginSchema), auth.login);
+router.get('/auth/me', requireAuth, auth.me);
+
+// Problems (/random must come before /:slug)
+router.get('/problems', optionalAuth, validate(problems.listQuerySchema, 'query'), problems.listProblems);
+router.get('/problems/random', validate(problems.randomQuerySchema, 'query'), problems.randomProblem);
+router.get('/problems/:slug', optionalAuth, problems.getProblem);
+
+// Judge
+router.get('/judge/languages', judge.languages);
+router.post('/judge/run', requireAuth, judgeLimiter, validate(judge.runSchema), judge.run);
+router.post('/submissions', requireAuth, judgeLimiter, validate(judge.submitSchema), judge.submit);
+router.get('/submissions/mine', requireAuth, validate(judge.mineQuerySchema, 'query'), judge.mySubmissions);
+router.post('/judge/run-samples', requireAuth, judgeLimiter, validate(judge.runSamplesSchema), judge.runSamples);
+
+// Matches (Day 2)
+router.get('/matches/mine', requireAuth, matches.myMatches);
+router.get('/matches/:id', matches.getMatch);
+
+// Challenges: user-authored problems (Day 6)
+// 10 imports per minute per user: they call LeetCode / Codeforces
+const importLimiter = rateLimit({ windowMs: 60_000, limit: 10, keyGenerator: (req) => req.user.id, standardHeaders: true, legacyHeaders: false });
+router.post('/challenges/import', requireAuth, importLimiter, validate(challenges.importSchema), challenges.importChallenge);
+router.post('/challenges/validate', requireAuth, judgeLimiter, validate(challenges.validateSchema), challenges.validateChallenge);
+router.post('/challenges/generate', requireAuth, judgeLimiter, validate(challenges.generateSchema), challenges.generateTests);
+router.get('/challenges/mine', requireAuth, challenges.myChallenges);
+router.post('/challenges', requireAuth, validate(challenges.challengeSchema), challenges.createChallenge);
+router.get('/challenges/:slug', requireAuth, challenges.getChallenge);
+router.put('/challenges/:slug', requireAuth, validate(challenges.challengeSchema), challenges.updateChallenge);
+router.delete('/challenges/:slug', requireAuth, challenges.deleteChallenge);
+
+// Contests (Day 6)
+router.get('/contests', optionalAuth, validate(contests.listSchema, 'query'), contests.listContests);
+router.post('/contests', requireAuth, validate(contests.contestSchema), contests.createContest);
+router.get('/contests/:slug', optionalAuth, contests.getContest);
+router.patch('/contests/:slug', requireAuth, validate(contests.contestUpdateSchema), contests.updateContest);
+router.delete('/contests/:slug', requireAuth, contests.deleteContest);
+router.post('/contests/:slug/join', requireAuth, validate(contests.joinSchema), contests.joinContest);
+router.get('/contests/:slug/leaderboard', optionalAuth, contests.leaderboard);
+router.post('/contests/:slug/violations', requireAuth, validate(contests.violationSchema), contests.reportViolation);
+router.get('/contests/:slug/problems/:problemSlug', optionalAuth, contests.contestProblem);
+
+// Recruiter assessments
+router.get('/assessments', requireAuth, assessments.mine);
+router.post('/assessments', requireAuth, validate(assessments.createSchema), assessments.create);
+router.get('/assessments/:id', requireAuth, assessments.get);
+router.patch('/assessments/:id', requireAuth, validate(assessments.updateSchema), assessments.update);
+router.delete('/assessments/:id', requireAuth, assessments.remove);
+router.post('/assessments/:id/rotate-link', requireAuth, assessments.rotateLink);
+router.get('/assessments/:id/results', requireAuth, assessments.results);
+router.get('/assessments/:id/candidates/:userId', requireAuth, assessments.candidateReport);
+// candidate side, addressed by the invite token
+router.get('/invites/:token', optionalAuth, assessments.invite);
+router.post('/invites/:token/start', requireAuth, assessments.start);
+router.post('/invites/:token/finish', requireAuth, assessments.finish);
+router.get('/invites/:token/problems/:slug', requireAuth, assessments.problem);
+router.post('/invites/:token/violations', requireAuth, validate(assessments.violationSchema), assessments.violation);
+
+// Players (Day 4)
+router.get('/leaderboard', validate(users.leaderboardQuery, 'query'), users.leaderboard);
+router.get('/users/:username', users.profile);
+
+// Internal: realtime service only
+router.post('/internal/matches', requireInternal, validate(matches.recordSchema), matches.recordMatch);
+
+export default router;
