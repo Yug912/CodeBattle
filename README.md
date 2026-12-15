@@ -12,6 +12,24 @@ partial credit, a live leaderboard and **proctored mode** (full screen enforced,
 
 All 7 days are done for both people (see `prompts/`). Screenshots are in `screenshots/`.
 
+## Team
+
+| Who | Owns |
+|---|---|
+| [Anushka](https://github.com/ajain023-tech) | **Backend + judge** (`person-A-backend/`): REST API, sandboxed code judge, problem bank, contests and proctoring, recruiter assessments, problem import, weekly contests |
+| [Yug Thakral](https://github.com/Yug912) | **Frontend + real-time** (`person-B-frontend/`): React client, Socket.io battle service, challenge and contest editors, hiring dashboard, deployment and CI |
+
+Both sides agree on `prompts/CONTRACT.md` before changing any API or socket event.
+
+## Writing tests for a challenge
+
+In the challenge editor, hidden tests can be typed by hand, imported from a **ZIP**, or **generated**:
+1. Paste your accepted solution under **Reference solution**.
+2. Open **⚙ Generate tests** and write a generator. It reads the test number `i` from stdin and prints one input.
+   Templates are included: array, two integers, string, grid, tree.
+3. Choose how many tests (up to 50) and click **Generate**. Your solution must pass the samples first. Its output on each
+   generated input becomes the expected output. Review the tests, then **Replace** or **Append**.
+
 ## Repo layout (who owns what)
 
 ```
