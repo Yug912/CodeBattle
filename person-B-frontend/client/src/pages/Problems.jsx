@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import DifficultyBadge from '../components/DifficultyBadge';
 import ProgressRing from '../components/ProgressRing';
+import DailyProblemCard from '../components/DailyProblemCard';
 import EmptyState from '../components/EmptyState';
 import { SkeletonRows } from '../components/Skeleton';
 
@@ -24,6 +25,7 @@ export default function Problems() {
   const [params, setParams] = useSearchParams();
   const [problems, setProblems] = useState(null);
   const [error, setError] = useState(null);
+  const [allTagsOpen, setAllTagsOpen] = useState(false);
   const searchRef = useRef(null);
 
   const q = params.get('q') ?? '';
@@ -64,8 +66,11 @@ export default function Problems() {
   const allTags = useMemo(() => {
     const count = new Map();
     for (const p of problems ?? []) for (const t of p.tags) count.set(t, (count.get(t) ?? 0) + 1);
-    return [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+    return [...count].sort((a, b) => b[1] - a[1]);
   }, [problems]);
+  // the 12 most common tags, plus any selected tag, unless the author expands the list
+  const TOP_TAGS = 12;
+  const shownTags = allTagsOpen ? allTags : allTags.filter(([t], i) => i < TOP_TAGS || tags.includes(t));
 
   const visible = useMemo(() => {
     if (!problems) return [];
@@ -130,7 +135,7 @@ export default function Problems() {
           {/* Filters */}
           <div className="mt-4 space-y-3">
             <div className="flex flex-wrap gap-2">
-              <div className="relative min-w-56 flex-1">
+              <div className="relative w-full sm:w-auto sm:min-w-56 sm:flex-1">
                 <input
                   ref={searchRef}
                   className="input pl-9"
@@ -141,18 +146,18 @@ export default function Problems() {
                 />
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500">⌕</span>
               </div>
-              <select className="input w-auto" value={status} onChange={(e) => setParam('status', e.target.value)} aria-label="Status">
+              <select className="input min-w-0 flex-1 sm:w-auto sm:flex-none" value={status} onChange={(e) => setParam('status', e.target.value)} aria-label="Status">
                 <option value="">Any status</option>
                 <option value="todo">Not tried</option>
                 <option value="attempted">Attempted</option>
                 <option value="solved">Solved</option>
               </select>
-              <select className="input w-auto" value={source} onChange={(e) => setParam('source', e.target.value)} aria-label="Source">
+              <select className="input min-w-0 flex-1 sm:w-auto sm:flex-none" value={source} onChange={(e) => setParam('source', e.target.value)} aria-label="Source">
                 <option value="">All sources</option>
                 <option value="official">Official</option>
                 <option value="community">Community</option>
               </select>
-              <select className="input w-auto" value={sort} onChange={(e) => setParam('sort', e.target.value === 'default' ? '' : e.target.value)} aria-label="Sort">
+              <select className="input min-w-0 flex-1 sm:w-auto sm:flex-none" value={sort} onChange={(e) => setParam('sort', e.target.value === 'default' ? '' : e.target.value)} aria-label="Sort">
                 <option value="default">Sort: default</option>
                 <option value="difficulty">Difficulty</option>
                 <option value="acceptance-desc">Acceptance ↓ (easiest)</option>
@@ -172,11 +177,16 @@ export default function Problems() {
                 </button>
               ))}
               <span className="mx-1 h-4 w-px bg-zinc-800" />
-              {allTags.map((t) => (
+              {shownTags.map(([t, n]) => (
                 <button key={t} onClick={() => toggleTag(t)} aria-pressed={tags.includes(t)} className={`chip ${tags.includes(t) ? 'chip-on' : ''}`}>
-                  #{t}
+                  #{t} <span className="text-[10px] opacity-50">{n}</span>
                 </button>
               ))}
+              {allTags.length > TOP_TAGS && (
+                <button className="chip border-dashed text-zinc-400 hover:text-white" onClick={() => setAllTagsOpen((o) => !o)} aria-expanded={allTagsOpen}>
+                  {allTagsOpen ? 'Show fewer tags' : `+${allTags.length - shownTags.length} more tags`}
+                </button>
+              )}
               {filtersOn && (
                 <button className="ml-1 text-xs text-zinc-400 underline hover:text-white" onClick={() => setParams({}, { replace: true })}>
                   Clear filters
@@ -253,6 +263,7 @@ export default function Problems() {
               })}
             </div>
           </div>
+          <DailyProblemCard problems={problems} />
           <div className="card text-sm text-zinc-400">
             <div className="mb-2 font-medium text-zinc-200">Tips</div>
             <ul className="space-y-1.5">

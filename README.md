@@ -90,7 +90,7 @@ cd ../client && cp .env.example .env && npm install && npm run dev   # http://lo
 | Judge in the Docker sandbox | `cd person-A-backend && npm run test:docker` | 18 |
 | Judge smoke, all 4 languages | `cd person-A-backend && JUDGE_MODE=docker npm run judge:smoke` | 21 checks |
 | Realtime (Person B) | `cd person-B-frontend/realtime && npm test` | 20 |
-| Client (Person B) | `cd person-B-frontend/client && npm test` | 40 |
+| Client (Person B) | `cd person-B-frontend/client && npm test` | 43 |
 | Full-stack two-player script | `cd person-B-frontend/realtime && npm run test:e2e` (API + realtime running) | 31 checks |
 
 The API tests need a MongoDB at `127.0.0.1:27017` (or set `TEST_MONGO_URI`). They use their own `codebattle_test` database and drop it afterwards.
