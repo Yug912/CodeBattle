@@ -1,0 +1,61 @@
+# Whole CodeBattle stack (Day 5). One command:
+#   cp .env.prod.example .env.prod   # set the secrets
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#   open http://localhost:8080
+#
+# The judge starts sibling containers through the HOST Docker socket. Bind mounts in those containers resolve on
+# the host, so JUDGE_WORK_DIR must be the same path on the host and inside the API container (mounted 1:1 below).
+# On macOS (Colima/Docker Desktop) it must be under $HOME, hence the default.
+
+name: codebattle
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./person-A-backend
+    restart: unless-stopped
+    depends_on:
+      mongo: { condition: service_healthy }
+    environment:
+      MONGO_URI: mongodb://mongo:27017/codebattle
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.prod}
+      INTERNAL_KEY: ${INTERNAL_KEY:?set INTERNAL_KEY in .env.prod}
+      CLIENT_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
+      REALTIME_URL: http://realtime:4001
+      JUDGE_MODE: docker
+      JUDGE_WORK_DIR: ${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}
+      JUDGE_MAX_CONCURRENCY: ${JUDGE_MAX_CONCURRENCY:-4}
+      TRUST_PROXY: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}:${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}
+
+  realtime:
+    build: ./person-B-frontend/realtime
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      CLIENT_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
+      API_URL: http://api:4000/api
+      BATTLE_DURATION_SEC: ${BATTLE_DURATION_SEC:-900}
+
+  web:
+    build: ./person-B-frontend/client
+    restart: unless-stopped
+    depends_on: [api, realtime]
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  mongo-data:
