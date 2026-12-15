@@ -6,6 +6,8 @@ import { useToast } from '../context/ToastContext';
 import { useNow } from '../hooks/useNow';
 import { api } from '../lib/api';
 import { formatClock } from '../lib/format';
+import WeeklyContestCard, { useNextWeekly } from '../components/WeeklyContestCard';
+import DailyProblemCard from '../components/DailyProblemCard';
 
 const DIFFS = ['any', 'easy', 'medium', 'hard'];
 
@@ -19,11 +21,14 @@ export default function Lobby() {
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [matches, setMatches] = useState([]);
+  const [problems, setProblems] = useState(null);
+  const weekly = useNextWeekly();
   const now = useNow(1000, !!queuedAt);
   const connected = status === 'connected';
 
   useEffect(() => {
     api.myMatches().then(({ matches }) => setMatches(matches)).catch(() => {});
+    api.problems().then(({ problems }) => setProblems(problems)).catch(() => {});
   }, []);
 
   // Leave the queue when navigating away (match:found navigates for us)
@@ -109,11 +114,11 @@ export default function Lobby() {
             </div>
           ) : (
             <div className="flex flex-wrap gap-3">
-              <button className="btn-primary flex-1 px-6 py-3 text-base sm:flex-none" onClick={joinQueue} disabled={!connected || busy || !!currentRoomId}>
+              <button className="btn-primary flex-1 whitespace-nowrap px-4 py-3 text-base sm:flex-none sm:px-6" onClick={joinQueue} disabled={!connected || busy || !!currentRoomId}>
                 ⚡ Quick match
               </button>
-              <button className="btn-secondary flex-1 px-6 py-3 text-base sm:flex-none" onClick={createRoom} disabled={!connected || busy || !!currentRoomId}>
-                Create private room
+              <button className="btn-secondary flex-1 whitespace-nowrap px-4 py-3 text-base sm:flex-none sm:px-6" onClick={createRoom} disabled={!connected || busy || !!currentRoomId}>
+                Private room
               </button>
             </div>
           )}
@@ -159,18 +164,29 @@ export default function Lobby() {
         </div>
       </div>
 
-      <aside className="card h-fit">
-        <h2 className="mb-3 flex items-center justify-between font-semibold">
-          Online now <span className="text-sm font-normal text-zinc-500">{online.length}</span>
-        </h2>
-        <ul className="space-y-2 text-sm">
-          {online.map((u) => (
-            <li key={u.userId} className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              {u.username} {u.userId === user.id && <span className="text-zinc-500">(you)</span>}
-            </li>
-          ))}
-        </ul>
+      <aside className="space-y-4 lg:sticky lg:top-20 lg:h-fit">
+        {weekly && <WeeklyContestCard contest={weekly} />}
+        <DailyProblemCard problems={problems} />
+        <div className="card">
+          <h2 className="mb-3 flex items-center justify-between font-semibold">
+            Online now <span className="rounded-full bg-zinc-800 px-2 text-xs font-normal text-zinc-400">{online.length}</span>
+          </h2>
+          {online.filter((u) => u.userId !== user.id).length === 0 ? (
+            <p className="text-sm text-zinc-500">
+              Nobody else is online. Create a private room and send the code to a friend.
+            </p>
+          ) : (
+            <ul className="max-h-64 space-y-2 overflow-y-auto text-sm">
+              {online.map((u) => (
+                <li key={u.userId} className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <Link to={`/u/${u.username}`} className="hover:text-emerald-300">{u.username}</Link>
+                  {u.userId === user.id && <span className="text-zinc-500">(you)</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </aside>
     </div>
   );

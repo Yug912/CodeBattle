@@ -6,6 +6,7 @@ import { useNow } from '../../hooks/useNow';
 import { ContestClock, StatusBadge, liveStatus } from '../../components/ContestStatus';
 import EmptyState from '../../components/EmptyState';
 import { SkeletonRows } from '../../components/Skeleton';
+import WeeklyContestCard, { useNextWeekly } from '../../components/WeeklyContestCard';
 
 const TABS = [
   ['running', 'Live'],
@@ -27,6 +28,7 @@ export default function Contests() {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const now = useNow(1000);
+  const weekly = useNextWeekly();
 
   useEffect(() => {
     setList(null);
@@ -44,7 +46,13 @@ export default function Contests() {
         <Link to="/contests/new" className="btn-primary ml-auto">+ Create contest</Link>
       </div>
 
-      <div className="mt-6 flex gap-1 border-b border-zinc-800" role="tablist">
+      {weekly && (
+        <div className="mt-6">
+          <WeeklyContestCard contest={weekly} variant="banner" />
+        </div>
+      )}
+
+      <div className="mt-6 flex gap-1 overflow-x-auto border-b border-zinc-800" role="tablist">
         {TABS.map(([id, label]) => (
           <button
             key={id}
