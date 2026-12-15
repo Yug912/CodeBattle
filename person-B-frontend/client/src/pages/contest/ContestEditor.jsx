@@ -1,0 +1,239 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../../lib/api';
+import { toLocalInput } from '../../lib/format';
+import { useToast } from '../../context/ToastContext';
+import DifficultyBadge from '../../components/DifficultyBadge';
+import Spinner from '../../components/Spinner';
+
+const DURATIONS = [
+  [30, '30 minutes'],
+  [60, '1 hour'],
+  [90, '1.5 hours'],
+  [120, '2 hours'],
+  [180, '3 hours'],
+  [1440, '1 day'],
+  [10080, '1 week'],
+];
+
+/** Day 6: create or edit a contest */
+export default function ContestEditor() {
+  const { slug } = useParams();
+  const editing = !!slug;
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [form, setForm] = useState(null);
+  const [status, setStatus] = useState('upcoming');
+  const [pool, setPool] = useState([]); // problems the host may use
+  const [search, setSearch] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    Promise.all([api.myChallenges(), api.problems()])
+      .then(([mine, pub]) => {
+        const seen = new Set();
+        const all = [
+          ...mine.challenges.map((c) => ({ ...c, mine: true })),
+          ...pub.problems.map((p) => ({ ...p, mine: false })),
+        ].filter((p) => (seen.has(p.slug) ? false : seen.add(p.slug)));
+        setPool(all);
+      })
+      .catch((e) => toast.error(e.message));
+
+    if (!editing) {
+      const start = new Date(Date.now() + 15 * 60_000);
+      start.setSeconds(0, 0);
+      setForm({ title: '', description: '', startsAt: toLocalInput(start), durationMinutes: 120, visibility: 'public', proctored: true, maxWarnings: 3, problems: [] });
+      return;
+    }
+    api
+      .contest(slug)
+      .then(({ contest: c }) => {
+        if (!c.isOwner) throw new Error('Only the host can edit this contest');
+        setStatus(c.status);
+        setForm({
+          title: c.title,
+          description: c.description ?? '',
+          startsAt: toLocalInput(c.startsAt),
+          durationMinutes: Math.round((new Date(c.endsAt) - new Date(c.startsAt)) / 60_000),
+          visibility: c.visibility,
+          proctored: !!c.proctored,
+          maxWarnings: c.maxWarnings ?? 3,
+          problems: (c.problems ?? []).map((p) => ({ slug: p.slug, title: p.title, difficulty: p.difficulty, points: p.points })),
+        });
+      })
+      .catch((e) => {
+        toast.error(e.message);
+        navigate('/contests');
+      });
+  }, [editing, slug]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const chosen = useMemo(() => new Set(form?.problems.map((p) => p.slug)), [form]);
+  const filtered = pool.filter((p) => !chosen.has(p.slug) && p.title.toLowerCase().includes(search.toLowerCase()));
+
+  if (!form) return <Spinner full label="Loading…" />;
+  const running = status === 'running';
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const total = form.problems.reduce((n, p) => n + Number(p.points || 0), 0);
+  const presets = DURATIONS.some(([m]) => m === Number(form.durationMinutes));
+
+  const add = (p) => setForm((f) => ({ ...f, problems: [...f.problems, { slug: p.slug, title: p.title, difficulty: p.difficulty, points: 100 }] }));
+  const remove = (i) => setForm((f) => ({ ...f, problems: f.problems.filter((_, j) => j !== i) }));
+  const move = (i, d) =>
+    setForm((f) => {
+      const ps = [...f.problems];
+      const j = i + d;
+      if (j < 0 || j >= ps.length) return f;
+      [ps[i], ps[j]] = [ps[j], ps[i]];
+      return { ...f, problems: ps };
+    });
+  const setPoints = (i) => (e) => setForm((f) => ({ ...f, problems: f.problems.map((p, j) => (j === i ? { ...p, points: e.target.value } : p)) }));
+
+  async function save(e) {
+    e.preventDefault();
+    if (!form.problems.length) return toast.warning('Add at least one problem');
+    setSaving(true);
+    const startsAt = new Date(form.startsAt).toISOString();
+    const problems = form.problems.map((p) => ({ slug: p.slug, points: Number(p.points) }));
+    try {
+      let contest;
+      if (!editing) {
+        ({ contest } = await api.createContest({ ...form, startsAt, problems, durationMinutes: Number(form.durationMinutes), maxWarnings: Number(form.maxWarnings) }));
+      } else if (running) {
+        ({ contest } = await api.updateContest(slug, { title: form.title, description: form.description, durationMinutes: Number(form.durationMinutes) }));
+      } else {
+        ({ contest } = await api.updateContest(slug, { ...form, startsAt, problems, durationMinutes: Number(form.durationMinutes), maxWarnings: Number(form.maxWarnings) }));
+      }
+      toast.success(editing ? 'Contest updated' : 'Contest created');
+      navigate(`/contests/${contest.slug}`);
+    } catch (err) {
+      toast.error(err.details?.[0] ? `${err.details[0].path}: ${err.details[0].message}` : err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+      <div>
+        <Link to={editing ? `/contests/${slug}` : '/contests'} className="text-sm text-zinc-400 hover:text-white">← Back</Link>
+        <h1 className="mt-2 text-2xl font-bold">{editing ? 'Edit contest' : 'Create a contest'}</h1>
+        {running && <p className="mt-1 text-sm text-amber-300">The contest is live. You can change the wording and extend the end time; problems and the start time are locked.</p>}
+      </div>
+
+      <section className="card space-y-4">
+        <label className="block">
+          <span className="label">Title</span>
+          <input className="input" value={form.title} onChange={set('title')} maxLength={80} required placeholder="Friday Night Code #1" />
+        </label>
+        <label className="block">
+          <span className="label">Description & rules (optional)</span>
+          <textarea className="input min-h-[90px]" value={form.description} onChange={set('description')} maxLength={5000} placeholder="Any language. Partial credit per test. Ties broken by time." />
+        </label>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="block">
+            <span className="label">Starts at (your time)</span>
+            <input type="datetime-local" className="input" value={form.startsAt} onChange={set('startsAt')} disabled={running} required />
+          </label>
+          <label className="block">
+            <span className="label">Duration</span>
+            <select className="input" value={presets ? form.durationMinutes : 'custom'} onChange={(e) => e.target.value !== 'custom' && setForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}>
+              {DURATIONS.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
+              <option value="custom">Custom…</option>
+            </select>
+            {!presets && (
+              <input type="number" min={10} className="input mt-2" value={form.durationMinutes} onChange={set('durationMinutes')} aria-label="Duration in minutes" />
+            )}
+          </label>
+          <label className="block">
+            <span className="label">Who can join</span>
+            <select className="input" value={form.visibility} onChange={set('visibility')} disabled={running}>
+              <option value="public">Public: anyone</option>
+              <option value="private">Private: join code</option>
+            </select>
+          </label>
+        </div>
+        <button type="button" className="text-xs text-emerald-400" disabled={running} onClick={() => setForm((f) => ({ ...f, startsAt: toLocalInput(new Date()) }))}>
+          Start right now
+        </button>
+        <div className="rounded-lg border border-zinc-800 p-4">
+          <label className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 accent-emerald-500"
+              checked={form.proctored}
+              onChange={(e) => setForm((f) => ({ ...f, proctored: e.target.checked }))}
+              disabled={running}
+            />
+            <span>
+              <span className="font-medium">🛡 Proctored mode</span>
+              <span className="block text-xs text-zinc-400">
+                Participants must stay in full screen. Leaving it, switching tabs or switching windows gives a warning. Copy, paste and right-click are disabled.
+              </span>
+            </span>
+          </label>
+          {form.proctored && (
+            <label className="mt-3 flex items-center gap-2 pl-7 text-sm text-zinc-300">
+              Remove a participant after
+              <input type="number" min={1} max={10} className="input w-20 py-1" value={form.maxWarnings} onChange={set('maxWarnings')} disabled={running} aria-label="Warnings before removal" />
+              warnings
+            </label>
+          )}
+        </div>
+      </section>
+
+      <section className="card space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">Problems ({form.problems.length}/10)</h2>
+          <span className="text-sm text-zinc-400">Total {total} pts</span>
+        </div>
+        {form.problems.length === 0 && <p className="text-sm text-zinc-500">Pick problems from the list below. Order = P1, P2…</p>}
+        <ol className="space-y-2">
+          {form.problems.map((p, i) => (
+            <li key={p.slug} className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800 px-3 py-2">
+              <span className="w-8 font-mono text-zinc-500">P{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate">{p.title}</span>
+              {p.difficulty && <DifficultyBadge difficulty={p.difficulty} />}
+              <label className="flex items-center gap-1 text-xs text-zinc-400">
+                <input type="number" min={1} max={1000} className="input w-20 py-1" value={p.points} onChange={setPoints(i)} disabled={running} aria-label={`Points for P${i + 1}`} />
+                pts
+              </label>
+              {!running && (
+                <span className="flex gap-1 text-zinc-400">
+                  <button type="button" onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+                  <button type="button" onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+                  <button type="button" onClick={() => remove(i)} className="ml-1 text-rose-400" aria-label="Remove">✕</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+
+        {!running && form.problems.length < 10 && (
+          <div className="border-t border-zinc-800 pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <input className="input max-w-xs" placeholder="Search problems…" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Link to="/challenges/new" className="text-sm text-emerald-400">or write a new challenge →</Link>
+            </div>
+            <ul className="mt-3 max-h-72 divide-y divide-zinc-800 overflow-y-auto rounded-lg border border-zinc-800">
+              {filtered.map((p) => (
+                <li key={p.slug} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{p.title}</span>
+                  <span className="text-xs text-zinc-500">{p.mine ? `your challenge${p.visibility === 'unlisted' ? ' · unlisted' : ''}` : p.official ? 'official' : `by ${p.author?.username}`}</span>
+                  <DifficultyBadge difficulty={p.difficulty} />
+                  <button type="button" className="btn-secondary py-1 text-xs" onClick={() => add(p)}>Add</button>
+                </li>
+              ))}
+              {filtered.length === 0 && <li className="px-3 py-3 text-sm text-zinc-500">No matching problems.</li>}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <div className="sticky bottom-0 -mx-4 flex gap-3 border-t border-zinc-800 bg-zinc-950/90 px-4 py-3 backdrop-blur">
+        <button className="btn-primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create contest'}</button>
+        <Link to={editing ? `/contests/${slug}` : '/contests'} className="btn-secondary">Cancel</Link>
+      </div>
+    </form>
+  );
+}
