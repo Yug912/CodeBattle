@@ -91,3 +91,16 @@ New files: `seed/kit.js` (shared helpers; **sample outputs are computed by each 
 A compile error returns `{ compileError, stage: 'generator' | 'solution' }`. The generator is saved with the challenge
 (`generator: { language, code }`, `select: false`, shown to the author only), so tests can be regenerated later.
 Tests: `tests/contests.test.js` covers generation, a crashing generator, a duplicate, a wrong solution and a TLE, plus "saved but never public".
+
+## 10. Remix LeetCode contests (`POST /api/contests/remix`, `services/remix.js`)
+
+1. **Questions:** each contest's question list comes from LeetCode's public GraphQL API (`contestQuestionList`). The `/contest/api/info` endpoint is behind Cloudflare's bot check and is **not** used.
+2. **Picking:** questions are pooled and de-duplicated, then ordered: one random question per wanted difficulty first (weekly shape: ¼ easy, ½ medium, ¼ hard; LeetCode points 3 = easy, 4–5 = medium, 6+ = hard), then everything else at random as backups.
+3. **Rewrite:** `claude-opus-5-5` with adaptive thinking, effort `high`, structured output (`betaZodOutputFormat(RewriteSchema)`), and server-side refusal fallbacks (`fallbacks: "default"`). It returns a new title and story, stdin/stdout formats, constraints (largest input under 200 KB), sample inputs, a C++17 solution and a C++17 generator.
+4. **Build:** the judge runs the solution on the sample inputs to get the sample outputs. `services/testgen.js` (shared with ⚙ Generate tests) then makes 12 hidden tests. A problem whose code doesn't compile, crashes on a sample, or yields fewer than 3 tests is skipped, and its slot takes the next backup. A missing or invalid API key (`RemixError`) stops the remix instead of trying every backup.
+5. **Save:** unlisted challenges owned by the host. `remixedFrom` (the LeetCode URL, title and contest) is `select: false` and only appears in the host's edit view (`GET /challenges/:slug`), never in `/problems/:slug`.
+
+Workers run in parallel but count in-flight work, so a remix never saves more problems than asked for. Rate limit: 5 per 10 minutes per user. Needs `ANTHROPIC_API_KEY` in `.env`, or an `ant auth login` profile.
+Tests: `tests/remix.test.js` (LeetCode and Claude are replaced by stand-ins; the real judge and database are used).
+
+**Adaption Labs provider.** When `ADAPTION_API_KEY` is set (or `REMIX_PROVIDER=adaption`), the rewrite goes to Adaption's OpenAI-compatible Chat Completions (`https://api.prod.adaptionlabs.ai/api/v1/chat/completions`) instead of Claude: model `ADAPTION_MODEL` (default `glm-5.2`), `reasoning_effort` `ADAPTION_REASONING_EFFORT` (default `medium`), `max_completion_tokens` 32000, and `response_format` `json_schema` built from `RewriteSchema`; the reply is validated with Zod. Adaption's per-user limit allows one inference at a time, so problems are built one after another, and a 429 waits for the suggested time (up to 3 retries). About 2–3 minutes per problem. `REMIX_PROVIDER=claude` forces Claude. Tests: `tests/remix-adaption.test.js`.

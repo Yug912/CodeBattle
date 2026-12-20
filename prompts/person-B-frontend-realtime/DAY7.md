@@ -39,3 +39,8 @@ The generate panel has:
   dropped. Then choose **Replace hidden tests**, **Append to existing** or **Discard**. This reuses the ZIP import's `applyTests`,
   which keeps the 50-test cap.
 Test: `tests/generate-tests.test.jsx` (Monaco mocked as a textarea).
+
+## 5. 🔀 Remix LeetCode contests (contest editor)
+
+`components/RemixPanel.jsx` sits above the problem picker. Paste 2–4 contest ids or links (one per line), choose the number of problems (up to the room left, max 8), and press **Remix**. While it runs (1–3 minutes), it shows the elapsed time and the current step. Afterwards it lists each new problem with its difficulty, test count and its source (host-only), plus a **Review ↗** link to the challenge editor, and any skipped questions with the reason. New problems are added to the contest at 100/200/300 points (easy/medium/hard).
+Test: `tests/remix-panel.test.jsx`.

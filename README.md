@@ -7,7 +7,7 @@ quick match + private rooms + chat · live battle with timer and opponent progre
 Elo ratings · leaderboard · profiles with rating chart · confetti + sounds · mobile layout ·
 **HackerRank-style challenges & contests**: anyone can write problems (with a reference-solution checker, **ZIP test-case import/export** and **automatic test generation** from a generator program + your accepted solution) and host timed contests with
 partial credit, a live leaderboard and **proctored mode** (full screen enforced, 3 warnings and you're out, no copy/paste) ·
-**recruiter assessments** (invite link, per-candidate timer, ranked results, code review) · **import problems from LeetCode/Codeforces links** ·
+**recruiter assessments** (invite link, per-candidate timer, ranked results, code review) · **import problems from LeetCode/Codeforces links** · **remix 2–4 LeetCode contests** into one new contest (random questions, renamed and reworded by AI, tests built by the judge; needs `ADAPTION_API_KEY` (Adaption Labs) or `ANTHROPIC_API_KEY` (Claude)) ·
 **257 official problems** (each verified solvable; 177 in Practice, 80 reserved for the next 20 weekly contests) · **automatic Weekly Contest every Sunday** (problems join Practice afterwards) · **C++ is the default language** · interactive practice (filters, progress, run samples, resizable editor, ⌘K search).
 
 All 7 days are done for both people (see `prompts/`). Screenshots are in `screenshots/`.
@@ -85,12 +85,12 @@ cd ../client && cp .env.example .env && npm install && npm run dev   # http://lo
 
 | Suite | Command | Count |
 |---|---|---|
-| API + judge + challenges + contests + proctoring + assessments + import + weekly (Person A) | `cd person-A-backend && npm test` | 110 |
+| API + judge + challenges + contests + proctoring + assessments + import + weekly (Person A) | `cd person-A-backend && npm test` | 121 |
 | Every official problem is solvable | `cd person-A-backend && npm run verify:problems` | 257 problems |
 | Judge in the Docker sandbox | `cd person-A-backend && npm run test:docker` | 18 |
 | Judge smoke, all 4 languages | `cd person-A-backend && JUDGE_MODE=docker npm run judge:smoke` | 21 checks |
 | Realtime (Person B) | `cd person-B-frontend/realtime && npm test` | 20 |
-| Client (Person B) | `cd person-B-frontend/client && npm test` | 43 |
+| Client (Person B) | `cd person-B-frontend/client && npm test` | 45 |
 | Full-stack two-player script | `cd person-B-frontend/realtime && npm run test:e2e` (API + realtime running) | 31 checks |
 
 The API tests need a MongoDB at `127.0.0.1:27017` (or set `TEST_MONGO_URI`). They use their own `codebattle_test` database and drop it afterwards.

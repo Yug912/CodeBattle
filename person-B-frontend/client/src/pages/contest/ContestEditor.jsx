@@ -5,6 +5,7 @@ import { toLocalInput } from '../../lib/format';
 import { useToast } from '../../context/ToastContext';
 import DifficultyBadge from '../../components/DifficultyBadge';
 import Spinner from '../../components/Spinner';
+import RemixPanel, { POINTS } from '../../components/RemixPanel';
 
 const DURATIONS = [
   [30, '30 minutes'],
@@ -78,6 +79,11 @@ export default function ContestEditor() {
   const presets = DURATIONS.some(([m]) => m === Number(form.durationMinutes));
 
   const add = (p) => setForm((f) => ({ ...f, problems: [...f.problems, { slug: p.slug, title: p.title, difficulty: p.difficulty, points: 100 }] }));
+  // remixed problems: add them to the contest (and to the pick list, as the host's own challenges)
+  const addRemixed = (ps) => {
+    setPool((pl) => [...ps.map((p) => ({ ...p, mine: true, visibility: 'unlisted' })), ...pl]);
+    setForm((f) => ({ ...f, problems: [...f.problems, ...ps.map((p) => ({ slug: p.slug, title: p.title, difficulty: p.difficulty, points: POINTS[p.difficulty] ?? 100 }))].slice(0, 10) }));
+  };
   const remove = (i) => setForm((f) => ({ ...f, problems: f.problems.filter((_, j) => j !== i) }));
   const move = (i, d) =>
     setForm((f) => {
@@ -208,6 +214,8 @@ export default function ContestEditor() {
             </li>
           ))}
         </ol>
+
+        {!running && <RemixPanel room={10 - form.problems.length} onAdd={addRemixed} />}
 
         {!running && form.problems.length < 10 && (
           <div className="border-t border-zinc-800 pt-4">
