@@ -11,6 +11,7 @@ import { LANGUAGE_IDS } from '../judge/languages.js';
 import { outputsMatch } from '../judge/compare.js';
 import { makeSlug } from '../utils/slug.js';
 import { importProblem, ImportError } from '../services/importer.js';
+import { checkSamples, generateFromProgram } from '../services/testgen.js';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../utils/HttpError.js';
 
 const MAX_TEST_BYTES = 256 * 1024;
@@ -80,12 +81,13 @@ function toEditView(p) {
     hiddenTests: p.hiddenTests,
     referenceSolution: p.referenceSolution ?? null,
     generator: p.generator ?? null,
+    remixedFrom: p.remixedFrom ?? null, // host-only: the LeetCode problem a remix was made from
     updatedAt: p.updatedAt,
   };
 }
 
 async function loadOwned(slug, userId) {
-  const p = await Problem.findOne({ slug }).select('+hiddenTests +referenceSolution +generator');
+  const p = await Problem.findOne({ slug }).select('+hiddenTests +referenceSolution +generator +remixedFrom');
   if (!p || !p.author) throw notFound('Challenge not found');
   if (p.author.toString() !== userId) throw forbidden('Only the author can edit this challenge');
   return p;
@@ -196,7 +198,6 @@ export async function validateChallenge(req, res) {
   });
 }
 
-const GENERATOR_TIME_MS = 3000;
 const program = z.object({ language, code: z.string().min(1).max(64 * 1024) });
 
 export const generateSchema = z.object({
@@ -208,79 +209,14 @@ export const generateSchema = z.object({
   memoryLimitMb: z.coerce.number().int().min(64).max(512).default(256),
 });
 
-async function batch(args) {
-  try {
-    return await runBatch(args);
-  } catch (e) {
-    if (e instanceof JudgeBusyError) throw new HttpError(503, e.message);
-    if (e instanceof JudgeError) throw badRequest(e.message);
-    throw e;
-  }
-}
-
-const STATUS_TEXT = { TLE: 'took too long', RE: 'crashed', MLE: 'ran out of memory', OLE: 'printed too much' };
-const why = (r) => STATUS_TEXT[r.status] ?? r.status;
-
 /**
- * POST /challenges/generate: build hidden tests automatically.
- *   1. the accepted solution must pass the samples (so we don't generate outputs from a wrong solution)
- *   2. run the generator with i = 1..count on stdin → one input each (duplicates dropped)
- *   3. run the accepted solution on each input → expected outputs
+ * POST /challenges/generate: build hidden tests automatically (see services/testgen.js).
  * Nothing is saved: the editor shows the tests and the author chooses Replace/Append.
  */
 export async function generateTests(req, res) {
   const { solution, generator, count, samples, timeLimitMs, memoryLimitMb } = req.valid.body;
   const limits = { timeLimitMs, memoryLimitMb };
-
-  // 1. sanity check against the samples
-  const usableSamples = samples.filter((s) => s.output.trim());
-  if (usableSamples.length) {
-    const chk = await batch({ ...solution, inputs: usableSamples.map((s) => s.input), ...limits });
-    if (chk.compileError) return res.json({ stage: 'solution', compileError: chk.compileError, tests: [] });
-    const bad = chk.results.findIndex((r, i) => r.status !== 'OK' || !outputsMatch(r.stdout, usableSamples[i].output));
-    if (bad >= 0) {
-      const r = chk.results[bad];
-      throw badRequest(
-        r.status === 'OK'
-          ? `Your solution gives a wrong answer on sample ${bad + 1}, so its outputs can't be trusted. Fix it first.`
-          : `Your solution ${why(r)} on sample ${bad + 1}. Fix it first.`,
-      );
-    }
-  }
-
-  // 2. generate inputs
-  const gen = await batch({
-    ...generator,
-    inputs: Array.from({ length: count }, (_, i) => `${i + 1}\n`),
-    timeLimitMs: GENERATOR_TIME_MS,
-    memoryLimitMb: 512,
-  });
-  if (gen.compileError) return res.json({ stage: 'generator', compileError: gen.compileError, tests: [] });
-  const skipped = [];
-  const seen = new Set();
-  const inputs = [];
-  let duplicates = 0;
-  gen.results.forEach((r, i) => {
-    const n = i + 1;
-    if (r.truncated || r.stdout.length > MAX_TEST_BYTES) return skipped.push({ n, reason: 'generated input is over 256 KB' });
-    if (r.status !== 'OK') return skipped.push({ n, reason: `generator ${why(r)}${r.stderr ? `: ${r.stderr.trim().split('\n').pop()}` : ''}` });
-    if (!r.stdout.trim()) return skipped.push({ n, reason: 'generator printed nothing' });
-    if (seen.has(r.stdout)) return duplicates++;
-    seen.add(r.stdout);
-    inputs.push({ n, input: r.stdout });
-  });
-  if (!inputs.length) return res.json({ tests: [], skipped, duplicates });
-
-  // 3. expected outputs from the accepted solution
-  const out = await batch({ ...solution, inputs: inputs.map((t) => t.input), ...limits });
-  if (out.compileError) return res.json({ stage: 'solution', compileError: out.compileError, tests: [] });
-  const tests = [];
-  out.results.forEach((r, k) => {
-    const { n, input } = inputs[k];
-    if (r.truncated || r.stdout.length > MAX_TEST_BYTES) return skipped.push({ n, reason: 'output is over 256 KB' });
-    if (r.status !== 'OK') return skipped.push({ n, reason: `your solution ${why(r)} (${r.timeMs} ms)` });
-    tests.push({ n, input, output: r.stdout, timeMs: r.timeMs });
-  });
-  skipped.sort((a, b) => a.n - b.n);
-  res.json({ tests, skipped, duplicates, maxTimeMs: Math.max(0, ...tests.map((t) => t.timeMs)) });
+  const sampleCheck = await checkSamples(solution, samples, limits);
+  if (sampleCheck) return res.json({ ...sampleCheck, tests: [] });
+  res.json(await generateFromProgram({ solution, generator, count, ...limits }));
 }

@@ -156,6 +156,41 @@ export function leetcodeToDraft(q, url) {
   };
 }
 
+async function leetcodeGraphql(query, variables, referer) {
+  const data = await getJson('https://leetcode.com/graphql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', referer },
+    body: JSON.stringify({ query, variables }),
+  });
+  return data?.data;
+}
+
+/** One LeetCode question by its slug, as a draft (statement split into parts, examples in LeetCode notation) */
+export async function fetchLeetCodeDraft(titleSlug) {
+  const url = `https://leetcode.com/problems/${titleSlug}/`;
+  const data = await leetcodeGraphql(LC_QUERY, { titleSlug }, url);
+  return leetcodeToDraft(data?.question, url);
+}
+
+/** "weekly-contest-400", "biweekly-contest-130" or a contest link → contest slug, or null */
+export function parseContestRef(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  const m = s.match(/(?:^|\/contest\/)((?:bi)?weekly-contest-\d{1,4})(?:[/?#]|$)/);
+  return m ? m[1] : null;
+}
+
+const LC_CONTEST_QUERY = `query q($contestSlug: String!) {
+  contestQuestionList(contestSlug: $contestSlug) { title titleSlug credit }
+}`;
+
+/** The questions of a LeetCode contest: { title, titleSlug, credit }[] (credit = points, 3 for Q1 … 7 for a hard Q4) */
+export async function fetchLeetCodeContest(contestSlug) {
+  const data = await leetcodeGraphql(LC_CONTEST_QUERY, { contestSlug }, `https://leetcode.com/contest/${contestSlug}/`);
+  const list = data?.contestQuestionList;
+  if (!Array.isArray(list) || !list.length) throw new ImportError(`LeetCode has no contest "${contestSlug}" (or it has no public questions yet)`);
+  return list;
+}
+
 async function importLeetCode({ slug, url }) {
   const data = await getJson('https://leetcode.com/graphql', {
     method: 'POST',

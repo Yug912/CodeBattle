@@ -12,6 +12,8 @@ import { makeSlug } from '../utils/slug.js';
 import { notifyContestUpdate } from '../services/realtime.js';
 import { applyViolation, VIOLATIONS } from '../services/proctoring.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/HttpError.js';
+import { parseContestRef, ImportError } from '../services/importer.js';
+import { remixContests, RemixError } from '../services/remix.js';
 
 const MIN_DURATION = 10 * 60_000;
 const MAX_DURATION = 14 * 24 * 3600_000;
@@ -298,4 +300,36 @@ export async function contestProblem(req, res) {
   if (!problem) throw notFound('This problem was deleted');
   const mine = uid && c.hasJoined(uid) ? (await myScores(c, uid))[entry.slug] ?? null : null;
   res.json({ problem: problem.toPublic(), points: entry.points, my: mine });
+}
+
+// ---------------------------------------------------------------- remix LeetCode contests
+export const remixSchema = z.object({
+  contests: z
+    .array(z.string().trim().min(1).max(200))
+    .min(2, 'Give at least 2 LeetCode contests')
+    .max(4, 'At most 4 contests')
+    .transform((list, ctx) => {
+      const slugs = list.map(parseContestRef);
+      const bad = list.find((_, i) => !slugs[i]);
+      if (bad) ctx.addIssue({ code: 'custom', message: `"${bad}" is not a LeetCode contest. Use e.g. weekly-contest-400 or its link.` });
+      return [...new Set(slugs.filter(Boolean))];
+    })
+    .refine((s) => s.length >= 2, 'Give at least 2 different contests'),
+  count: z.coerce.number().int().min(2).max(8).default(4),
+});
+
+/**
+ * POST /contests/remix: builds new problems from random questions of 2–4 LeetCode contests (renamed and reworded by
+ * Claude, tests built by our judge). They're saved as the host's unlisted challenges; the editor adds them to the contest.
+ */
+export async function remixContest(req, res) {
+  const { contests, count } = req.valid.body;
+  try {
+    const out = await remixContests({ contests, count, userId: req.user.id });
+    if (!out.problems.length) throw badRequest(`No problem could be built. ${out.failed[0]?.reason ?? ''}`.trim());
+    res.status(201).json(out);
+  } catch (e) {
+    if (e instanceof ImportError || e instanceof RemixError) throw badRequest(e.message);
+    throw e;
+  }
 }

@@ -28,6 +28,8 @@ const problemSchema = new mongoose.Schema(
     pool: { type: String, enum: ['weekly', null], default: null, index: true },
     releasedAt: { type: Date, default: null },
     referenceSolution: { type: { language: String, code: String, _id: false }, select: false },
+    // LeetCode contest remix: where a reworded problem came from. Host-only (never shown to solvers)
+    remixedFrom: { type: { site: String, url: String, title: String, contest: String, _id: false }, select: false },
     // author's test generator (prints one random input for test number i), kept so tests can be regenerated
     generator: { type: { language: String, code: String, _id: false }, select: false },
     // where an imported problem came from (attribution): { site, url, title }

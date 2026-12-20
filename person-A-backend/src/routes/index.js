@@ -73,6 +73,9 @@ router.delete('/challenges/:slug', requireAuth, challenges.deleteChallenge);
 // Contests (Day 6)
 router.get('/contests', optionalAuth, validate(contests.listSchema, 'query'), contests.listContests);
 router.post('/contests', requireAuth, validate(contests.contestSchema), contests.createContest);
+// LeetCode remix: a few Claude calls + judge runs per request, so a tight per-user limit
+const remixLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 5, keyGenerator: (req) => req.user.id, standardHeaders: true, legacyHeaders: false });
+router.post('/contests/remix', requireAuth, remixLimiter, validate(contests.remixSchema), contests.remixContest);
 router.get('/contests/:slug', optionalAuth, contests.getContest);
 router.patch('/contests/:slug', requireAuth, validate(contests.contestUpdateSchema), contests.updateContest);
 router.delete('/contests/:slug', requireAuth, contests.deleteContest);
