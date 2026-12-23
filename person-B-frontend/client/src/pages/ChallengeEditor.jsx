@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { miniMarkdown, VERDICTS } from '../lib/format';
 import { useToast } from '../context/ToastContext';
 import Spinner from '../components/Spinner';
-import { readTestZip, writeTestZip } from '../lib/testZip';
+import { readTestZip, writeTestZip, downloadBlob, slugName } from '../lib/testZip';
 import { GENERATOR_KINDS, generatorTemplate } from '../lib/generatorTemplates';
 
 /**
@@ -274,15 +274,10 @@ export default function ChallengeEditor() {
     setForm((f) => ({ ...f, genCode: generatorTemplate(kind, f.genLanguage) }));
   }
 
-  async function downloadZip() {
-    const tests = form.hiddenTests.filter((t) => t.input.trim() || t.output.trim());
+  async function downloadZip(list = form.hiddenTests, suffix = 'tests') {
+    const tests = list.filter((t) => t.input.trim() || t.output.trim());
     if (!tests.length) return toast.warning('No hidden tests to download yet');
-    const blob = await writeTestZip(tests);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(form.title || 'challenge').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'challenge'}-tests.zip`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadBlob(await writeTestZip(tests), `${slugName(form.title || 'challenge')}-${suffix}.zip`);
   }
 
   async function save(e) {
@@ -446,7 +441,7 @@ export default function ChallengeEditor() {
           <button type="button" className="btn-secondary" onClick={() => zipInput.current?.click()} disabled={zipBusy}>
             {zipBusy ? 'Reading ZIP…' : '⬆ Import ZIP'}
           </button>
-          <button type="button" className="btn-secondary" onClick={downloadZip}>⬇ Download ZIP</button>
+          <button type="button" className="btn-secondary" onClick={() => downloadZip()}>⬇ Download ZIP</button>
           <button
             type="button"
             className={`btn-secondary ${genOpen ? 'border-emerald-500/60 text-emerald-300' : ''}`}
@@ -576,6 +571,7 @@ export default function ChallengeEditor() {
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="btn-primary py-1.5" onClick={() => applyGenerated('replace')}>Replace hidden tests</button>
                     <button type="button" className="btn-secondary py-1.5" onClick={() => applyGenerated('append')}>Append to existing</button>
+                    <button type="button" className="btn-secondary py-1.5" onClick={() => downloadZip(generated.tests, 'generated-tests')}>⬇ Download as ZIP</button>
                     <button type="button" className="btn py-1.5 text-zinc-400" onClick={() => setGenerated(null)}>Discard</button>
                   </div>
                 )}

@@ -132,3 +132,35 @@ export async function writeTestZip(tests) {
   });
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
+
+/** One ZIP with a folder per problem ({ name, tests }[]), each folder in the same layout as writeTestZip */
+export async function writeMultiTestZip(problems) {
+  const zip = new JSZip();
+  const used = new Set();
+  for (const { name, tests } of problems) {
+    let dir = slugName(name);
+    for (let k = 2; used.has(dir); k++) dir = `${slugName(name)}-${k}`;
+    used.add(dir);
+    const width = Math.max(2, String(tests.length - 1).length);
+    tests.forEach((t, i) => {
+      const n = String(i).padStart(width, '0');
+      zip.file(`${dir}/input/input${n}.txt`, t.input);
+      zip.file(`${dir}/output/output${n}.txt`, t.output ?? '');
+    });
+  }
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+}
+
+/** "Busy Kennels!" → "busy-kennels" (file-name safe) */
+export const slugName = (s) => String(s || 'problem').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'problem';
+
+/** Save a blob as a file download */
+export function downloadBlob(blob, fileName) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

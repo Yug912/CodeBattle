@@ -101,7 +101,8 @@ export const api = {
   updateContest: (slug, body) => request(`/contests/${encodeURIComponent(slug)}`, { method: 'PATCH', body }),
   deleteContest: (slug) => request(`/contests/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
   joinContest: (slug, code) => request(`/contests/${encodeURIComponent(slug)}/join`, { method: 'POST', body: { code } }),
-  remixContests: (contests, count) => request('/contests/remix', { method: 'POST', body: { contests, count } }),
+  planRemix: (contests, count) => request('/contests/remix/plan', { method: 'POST', body: { contests, count } }),
+  remixContests: (contests, count, picks, poolSize) => request('/contests/remix', { method: 'POST', body: { contests, count, picks, poolSize } }),
   contestLeaderboard: (slug) => request(`/contests/${encodeURIComponent(slug)}/leaderboard`),
   reportViolation: (slug, type, { keepalive } = {}) =>
     request(`/contests/${encodeURIComponent(slug)}/violations`, { method: 'POST', body: { type }, keepalive }),

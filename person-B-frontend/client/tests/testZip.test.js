@@ -86,3 +86,22 @@ describe('readTestZip', () => {
     expect(tests.map(({ input, output }) => ({ input, output }))).toEqual(original);
   });
 });
+
+describe('multi-problem test ZIP', () => {
+  it('puts each problem in its own folder, in the import layout', async () => {
+    const { writeMultiTestZip, readTestZip } = await import('../src/lib/testZip');
+    const JSZip = (await import('jszip')).default;
+    const blob = await writeMultiTestZip([
+      { name: 'Busy Kennels!', tests: [{ input: '1\n', output: '2\n' }] },
+      { name: 'Busy Kennels!', tests: [{ input: '3\n', output: '6\n' }, { input: '4\n', output: '8\n' }] },
+    ]);
+    const zip = await JSZip.loadAsync(blob);
+    const files = Object.keys(zip.files).filter((f) => !zip.files[f].dir).sort();
+    expect(files).toEqual([
+      'busy-kennels-2/input/input00.txt', 'busy-kennels-2/input/input01.txt', 'busy-kennels-2/output/output00.txt', 'busy-kennels-2/output/output01.txt',
+      'busy-kennels/input/input00.txt', 'busy-kennels/output/output00.txt',
+    ]);
+    expect(await zip.file('busy-kennels-2/output/output01.txt').async('string')).toBe('8\n');
+    expect(typeof readTestZip).toBe('function');
+  });
+});
