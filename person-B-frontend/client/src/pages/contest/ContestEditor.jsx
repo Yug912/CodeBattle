@@ -174,7 +174,7 @@ export default function ContestEditor() {
             <span>
               <span className="font-medium">🛡 Proctored mode</span>
               <span className="block text-xs text-zinc-400">
-                Participants must stay in full screen. Leaving it, switching tabs or switching windows gives a warning. Copy, paste and right-click are disabled.
+                Participants must stay in full screen. Leaving it, switching tabs or switching windows gives a warning. (Copy, paste and right-click are disabled in every contest, proctored or not.)
               </span>
             </span>
           </label>

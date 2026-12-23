@@ -78,7 +78,7 @@ export default function ContestProblem() {
             contestSlug={ranked ? slug : undefined}
             points={ranked ? data.points : undefined}
             disabled={status === 'upcoming' || (removed && status === 'running')}
-            noClipboard={proctor.active}
+            noClipboard={proctor.noClipboard}
             onSubmitted={ranked ? load : undefined}
           />
         </div>

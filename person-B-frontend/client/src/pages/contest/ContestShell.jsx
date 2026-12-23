@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { useNow } from '../../hooks/useNow';
 import { useToast } from '../../context/ToastContext';
 import { useFocusMode } from '../../context/FocusContext';
-import { exitFullscreen, fullscreenSupported, useProctor } from '../../hooks/useProctor';
+import { exitFullscreen, fullscreenSupported, useClipboardBlock, useProctor } from '../../hooks/useProctor';
 import { liveStatus } from '../../components/ContestStatus';
 
 const ShellContext = createContext({ contest: null, refresh: () => {}, proctor: { active: false } });
@@ -62,6 +62,13 @@ export default function ContestShell() {
   });
   const active = mustProctor && !proctor.disqualified;
 
+  // Every running contest blocks copy / paste for everyone but the host, proctored or not.
+  // In a proctored contest useProctor already does this (and reports it), so only add it otherwise.
+  const noClipboard = !!contest && status === 'running' && !contest.isOwner;
+  useClipboardBlock(noClipboard && !active, () =>
+    toast.warning('Copy, paste, right-click and drag-and-drop are disabled in this contest'),
+  );
+
   // Hide the navbar while proctored (no easy way out of the contest)
   useEffect(() => {
     setFocus(active);
@@ -95,6 +102,7 @@ export default function ContestShell() {
     refresh,
     proctor: {
       active,
+      noClipboard: noClipboard || active,
       warnings: proctor.warnings,
       maxWarnings: contest?.maxWarnings ?? 3,
       disqualified: proctor.disqualified || !!contest?.me?.disqualified,

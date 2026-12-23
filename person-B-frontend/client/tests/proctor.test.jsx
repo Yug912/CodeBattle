@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 
 vi.mock('../src/lib/api', () => ({ api: { reportViolation: vi.fn() } }));
 const { api } = await import('../src/lib/api');
-const { useProctor } = await import('../src/hooks/useProctor');
+const { useProctor, useClipboardBlock } = await import('../src/hooks/useProctor');
 
 // --- fake Fullscreen API (jsdom has none)
 let fsElement = null;
@@ -111,5 +111,34 @@ describe('useProctor', () => {
     expect(onDisqualified).toHaveBeenCalled();
     expect(hook.disqualified).toBe(true);
     expect(document.exitFullscreen).toHaveBeenCalled();
+  });
+});
+
+describe('useClipboardBlock (every running contest, proctored or not)', () => {
+  function Box({ active, onBlocked, onInnerPaste }) {
+    useClipboardBlock(active, onBlocked);
+    return <textarea data-testid="cbox" onPaste={onInnerPaste} />;
+  }
+  const fire = (type) => {
+    const ev = new Event(type, { bubbles: true, cancelable: true });
+    screen.getByTestId('cbox').dispatchEvent(ev);
+    return ev;
+  };
+
+  it('blocks copy, cut, paste and right-click without reporting a violation', () => {
+    const onBlocked = vi.fn();
+    const inner = vi.fn();
+    render(<Box active onBlocked={onBlocked} onInnerPaste={inner} />);
+    for (const t of ['paste', 'copy', 'cut', 'contextmenu']) expect(fire(t).defaultPrevented).toBe(true);
+    expect(inner).not.toHaveBeenCalled();
+    expect(onBlocked).toHaveBeenCalledTimes(1); // throttled
+    expect(api.reportViolation).not.toHaveBeenCalled();
+  });
+
+  it('allows everything when inactive (host, or contest not running)', () => {
+    const onBlocked = vi.fn();
+    render(<Box active={false} onBlocked={onBlocked} />);
+    expect(fire('paste').defaultPrevented).toBe(false);
+    expect(onBlocked).not.toHaveBeenCalled();
   });
 });

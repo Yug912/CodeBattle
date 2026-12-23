@@ -109,6 +109,9 @@ export default function Contest() {
           <form onSubmit={join} className="card flex flex-wrap items-center gap-3 border-emerald-500/30">
             <span className="text-sm">
               {status === 'running' ? 'This contest is live.' : 'Register now and the problems unlock at the start.'}
+              {!contest.proctored && (
+                <span className="mt-1 block text-xs text-zinc-400">Copy, paste and right-click are disabled while the contest is live.</span>
+              )}
               {contest.proctored && (
                 <span className="mt-1 block text-xs text-amber-300">
                   🛡 Proctored: full screen required. Leaving it, switching tabs or switching windows gives a warning, and {contest.maxWarnings} warnings remove you. Copy & paste are disabled.
@@ -216,6 +219,7 @@ export default function Contest() {
               <li>Your best submission per problem counts; resubmitting never lowers your score.</li>
               <li>Ties go to whoever reached their score first.</li>
               <li>Only submissions made while the contest is live count.</li>
+              <li>Copy, cut, paste, right-click and drag-and-drop are disabled while the contest is live.</li>
             </ul>
             {contest.proctored && (
               <>
