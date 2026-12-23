@@ -6,6 +6,8 @@ import { useToast } from '../../context/ToastContext';
 import { useFocusMode } from '../../context/FocusContext';
 import { exitFullscreen, fullscreenSupported, useClipboardBlock, useProctor } from '../../hooks/useProctor';
 import { liveStatus } from '../../components/ContestStatus';
+import { Ban, ShieldCheck, TriangleAlert } from 'lucide-react';
+import IconBadge from '../../components/IconBadge';
 
 const ShellContext = createContext({ contest: null, refresh: () => {}, proctor: { active: false } });
 export const useContestShell = () => useContext(ShellContext);
@@ -53,7 +55,7 @@ export default function ContestShell() {
     initialWarnings: contest?.me?.warnings ?? 0,
     maxWarnings: contest?.maxWarnings ?? 3,
     onWarning: ({ type, warnings, maxWarnings }) =>
-      toast.error(`⚠ Warning ${warnings}/${maxWarnings}: ${REASON[type] ?? type}. ${maxWarnings - warnings} more and you're removed.`),
+      toast.error(`Warning ${warnings}/${maxWarnings}: ${REASON[type] ?? type}. ${maxWarnings - warnings} more and you're removed.`),
     onBlocked: () => toast.warning('Copy, paste, right-click and drag-and-drop are disabled in this contest'),
     onDisqualified: () => {
       setKicked(true);
@@ -113,7 +115,7 @@ export default function ContestShell() {
     <ShellContext.Provider value={value}>
       {active && (
         <div className={`flex flex-wrap items-center justify-center gap-x-4 px-4 py-1 text-xs ${proctor.warnings ? 'bg-rose-500/15 text-rose-200' : 'bg-zinc-800/80 text-zinc-300'}`}>
-          <span>🛡 Proctored: stay in full screen · don't switch tabs or windows · copy & paste disabled</span>
+          <span className="flex items-center gap-1.5"><ShieldCheck size={13} /> Proctored: stay in full screen · don't switch tabs or windows · copy & paste disabled</span>
           <span className="font-mono font-semibold">
             Warnings {proctor.warnings}/{value.proctor.maxWarnings}
           </span>
@@ -136,7 +138,7 @@ export default function ContestShell() {
       {kicked && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4" role="alertdialog" aria-modal="true">
           <div className="card max-w-md text-center">
-            <div className="text-5xl">🚫</div>
+            <IconBadge icon={Ban} tone="danger" />
             <h2 className="mt-3 text-2xl font-bold text-rose-400">You've been removed from the contest</h2>
             <p className="mt-2 text-sm text-zinc-400">
               You reached {value.proctor.maxWarnings} proctoring warnings. Your submissions so far are kept, but you're no longer ranked and can't submit.
@@ -165,7 +167,7 @@ function ProctorGate({ supported, returning, warnings, maxWarnings, title, onSta
           </>
         ) : returning ? (
           <>
-            <div className="text-4xl">⚠️</div>
+            <IconBadge icon={TriangleAlert} tone="danger" size="md" />
             <h2 className="mt-2 text-xl font-bold text-rose-300">
               Warning {warnings} of {maxWarnings}
             </h2>
@@ -177,7 +179,7 @@ function ProctorGate({ supported, returning, warnings, maxWarnings, title, onSta
           </>
         ) : (
           <>
-            <div className="text-4xl">🛡</div>
+            <IconBadge icon={ShieldCheck} tone="warning" size="md" />
             <h2 className="mt-2 text-xl font-bold">{title} is proctored</h2>
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-zinc-300">
               <li>The contest runs in <b>full screen</b>.</li>

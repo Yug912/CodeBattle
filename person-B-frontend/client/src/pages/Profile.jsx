@@ -4,15 +4,19 @@ import { api } from '../lib/api';
 import { SkeletonLine, SkeletonRows } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import RatingChart from '../components/RatingChart';
+import { CalendarDays, CheckCircle2, Gauge, History, LineChart, Swords, Target } from 'lucide-react';
+import Avatar, { TierBadge } from '../components/Avatar';
+import { plural } from '../lib/format';
+import { usePageTitle } from '../hooks/usePageTitle';
 
-const RESULT_CLS = { win: 'text-emerald-400', loss: 'text-rose-400', draw: 'text-zinc-400' };
+const RESULT_CLS = { win: 'bg-emerald-500/10 text-emerald-300', loss: 'bg-rose-500/10 text-rose-300', draw: 'bg-zinc-500/10 text-zinc-300' };
 
-function Stat({ label, value, sub }) {
+function Stat({ icon: Icon, label, value, sub }) {
   return (
     <div className="card p-4">
-      <div className="label">{label}</div>
-      <div className="text-2xl font-bold">{value}</div>
-      {sub && <div className="text-xs text-zinc-500">{sub}</div>}
+      <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-400"><Icon size={14} /> {label}</div>
+      <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular">{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-zinc-400">{sub}</div>}
     </div>
   );
 }
@@ -22,6 +26,7 @@ export default function Profile() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
+  usePageTitle(username);
   useEffect(() => {
     setData(null);
     setError(null);
@@ -46,48 +51,52 @@ export default function Profile() {
   const { user, stats, recentMatches, ratingHistory } = data;
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-2xl font-bold text-emerald-300">
-          {user.username[0].toUpperCase()}
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold">{user.username}</h1>
-          <p className="text-sm text-zinc-500">Joined {new Date(user.createdAt).toLocaleDateString()}</p>
+      <div className="card relative flex flex-wrap items-center gap-5 overflow-hidden p-6">
+        <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-emerald-500/10 blur-3xl" />
+        <Avatar name={user.username} size="xl" />
+        <div className="relative">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight">{user.username}</h1>
+            <TierBadge rating={user.rating} />
+          </div>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-zinc-400">
+            <CalendarDays size={14} /> Joined {new Date(user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+          </p>
         </div>
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Rating" value={user.rating} sub={`Rank #${stats.rank}`} />
-        <Stat label="Record" value={`${user.wins}-${user.losses}-${user.draws}`} sub="W-L-D" />
-        <Stat label="Win rate" value={`${stats.winRate}%`} sub={`${stats.matches} battles`} />
-        <Stat label="Solved" value={stats.solved} sub="unique problems" />
+        <Stat icon={Gauge} label="Rating" value={user.rating} sub={`Rank #${stats.rank}`} />
+        <Stat icon={Swords} label="Record" value={`${user.wins}-${user.losses}-${user.draws}`} sub="W-L-D" />
+        <Stat icon={Target} label="Win rate" value={stats.matches ? `${stats.winRate}%` : '—'} sub={plural(stats.matches, 'battle')} />
+        <Stat icon={CheckCircle2} label="Solved" value={stats.solved} sub="unique problems" />
       </div>
 
       <div className="card mt-6">
-        <h2 className="mb-3 font-semibold">Rating history</h2>
+        <h2 className="mb-3 flex items-center gap-2 font-semibold"><LineChart size={17} className="text-zinc-400" /> Rating history</h2>
         <RatingChart points={ratingHistory} />
       </div>
 
       <div className="mt-6">
-        <h2 className="mb-3 font-semibold">Recent battles</h2>
+        <h2 className="mb-3 flex items-center gap-2 font-semibold"><History size={17} className="text-zinc-400" /> Recent battles</h2>
         {recentMatches.length === 0 ? (
-          <EmptyState icon="⚔️" title="No battles yet">Head to the lobby and press Quick match.</EmptyState>
+          <EmptyState icon={Swords} title="No battles yet">Head to the lobby and press Quick match.</EmptyState>
         ) : (
-          <ul className="divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 text-sm">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface-1/60 text-sm">
             {recentMatches.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-                <span className={`w-12 font-semibold capitalize ${RESULT_CLS[m.result]}`}>{m.result}</span>
+                <span className={`w-12 rounded-md py-0.5 text-center text-xs font-semibold capitalize ${RESULT_CLS[m.result]}`}>{m.result}</span>
                 <span>
                   vs{' '}
                   {m.opponent ? (
-                    <Link className="font-medium hover:text-emerald-400" to={`/u/${m.opponent.username}`}>{m.opponent.username}</Link>
+                    <Link className="inline-flex items-center gap-1.5 font-medium hover:text-emerald-400" to={`/u/${m.opponent.username}`}><Avatar name={m.opponent.username} size="xs" />{m.opponent.username}</Link>
                   ) : '—'}
                 </span>
                 <Link to={`/problems/${m.problemSlug}`} className="text-zinc-400 hover:text-zinc-200">{m.problemSlug}</Link>
                 <span className="text-xs text-zinc-500">{m.reason}</span>
                 <span className="ml-auto flex items-center gap-3">
                   {m.ratingDelta != null && (
-                    <span className={`font-mono ${m.ratingDelta > 0 ? 'text-emerald-400' : m.ratingDelta < 0 ? 'text-rose-400' : 'text-zinc-400'}`}>
+                    <span className={`font-mono tabular ${m.ratingDelta > 0 ? 'text-emerald-400' : m.ratingDelta < 0 ? 'text-rose-400' : 'text-zinc-400'}`}>
                       {m.ratingDelta > 0 ? '+' : ''}{m.ratingDelta}
                     </span>
                   )}

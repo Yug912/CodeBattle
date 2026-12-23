@@ -6,6 +6,8 @@ import { useToast } from '../../context/ToastContext';
 import DifficultyBadge from '../../components/DifficultyBadge';
 import Spinner from '../../components/Spinner';
 import RemixPanel, { POINTS } from '../../components/RemixPanel';
+import { ChevronDown, ChevronUp, ShieldCheck, X } from 'lucide-react';
+import { usePageTitle } from '../../hooks/usePageTitle';
 
 const DURATIONS = [
   [30, '30 minutes'],
@@ -19,6 +21,7 @@ const DURATIONS = [
 
 /** Day 6: create or edit a contest */
 export default function ContestEditor() {
+  usePageTitle('Contest editor');
   const { slug } = useParams();
   const editing = !!slug;
   const navigate = useNavigate();
@@ -172,7 +175,7 @@ export default function ContestEditor() {
               disabled={running}
             />
             <span>
-              <span className="font-medium">🛡 Proctored mode</span>
+              <span className="flex items-center gap-1.5 font-medium"><ShieldCheck size={15} className="text-amber-300" /> Proctored mode</span>
               <span className="block text-xs text-zinc-400">
                 Participants must stay in full screen. Leaving it, switching tabs or switching windows gives a warning. (Copy, paste and right-click are disabled in every contest, proctored or not.)
               </span>
@@ -206,9 +209,9 @@ export default function ContestEditor() {
               </label>
               {!running && (
                 <span className="flex gap-1 text-zinc-400">
-                  <button type="button" onClick={() => move(i, -1)} aria-label="Move up">↑</button>
-                  <button type="button" onClick={() => move(i, 1)} aria-label="Move down">↓</button>
-                  <button type="button" onClick={() => remove(i)} className="ml-1 text-rose-400" aria-label="Remove">✕</button>
+                  <button type="button" className="rounded p-1 hover:bg-white/5 hover:text-white" onClick={() => move(i, -1)} aria-label="Move up"><ChevronUp size={15} /></button>
+                  <button type="button" className="rounded p-1 hover:bg-white/5 hover:text-white" onClick={() => move(i, 1)} aria-label="Move down"><ChevronDown size={15} /></button>
+                  <button type="button" onClick={() => remove(i)} className="ml-1 rounded p-1 text-rose-400 hover:bg-rose-500/10" aria-label="Remove"><X size={15} /></button>
                 </span>
               )}
             </li>

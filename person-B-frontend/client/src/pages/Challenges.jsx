@@ -5,9 +5,12 @@ import { useToast } from '../context/ToastContext';
 import DifficultyBadge from '../components/DifficultyBadge';
 import EmptyState from '../components/EmptyState';
 import { SkeletonRows } from '../components/Skeleton';
+import { PenSquare, Plus } from 'lucide-react';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 /** Day 6: the challenges I've written */
 export default function Challenges() {
+  usePageTitle('My challenges');
   const toast = useToast();
   const [list, setList] = useState(null);
 
@@ -34,14 +37,14 @@ export default function Challenges() {
           <h1 className="text-2xl font-bold">My challenges</h1>
           <p className="mt-1 text-sm text-zinc-400">Write your own problems. Publish them to Practice, or keep them unlisted for your contests.</p>
         </div>
-        <Link to="/challenges/new" className="btn-primary ml-auto">+ Create challenge</Link>
+        <Link to="/challenges/new" className="btn-primary ml-auto"><Plus size={16} /> Create challenge</Link>
       </div>
 
       <div className="mt-6">
         {!list && <SkeletonRows rows={4} className="h-16" />}
         {list?.length === 0 && (
-          <EmptyState icon="✍️" title="You haven't written a challenge yet">
-            <Link to="/challenges/new" className="text-emerald-400">Create your first one</Link>. It takes about five minutes.
+          <EmptyState icon={PenSquare} title="You haven't written a challenge yet" action={<Link to="/challenges/new" className="btn-primary"><Plus size={16} /> Write a challenge</Link>}>
+            Write a statement, add tests (or generate them) and share it. It takes about five minutes.
           </EmptyState>
         )}
         {list?.length > 0 && (

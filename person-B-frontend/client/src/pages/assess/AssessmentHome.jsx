@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { formatDateTime, miniMarkdown } from '../../lib/format';
 import { useAssessment } from './AssessmentShell';
 import DifficultyBadge from '../../components/DifficultyBadge';
+import { Ban, CheckCircle2 } from 'lucide-react';
+import IconBadge from '../../components/IconBadge';
 
 /** Candidate landing for an invite link: intro → in progress (problem list) → submitted */
 export default function AssessmentHome() {
@@ -27,7 +29,7 @@ export default function AssessmentHome() {
   if (me.status === 'finished') {
     return (
       <div className="mx-auto mt-16 max-w-lg px-4 text-center">
-        <div className="text-6xl">{me.disqualified ? '🚫' : '✅'}</div>
+        <IconBadge icon={me.disqualified ? Ban : CheckCircle2} tone={me.disqualified ? 'danger' : 'brand'} size="xl" />
         <h1 className="mt-4 text-2xl font-bold">{me.disqualified ? 'Your assessment was ended' : 'Assessment submitted'}</h1>
         <p className="mt-2 text-zinc-400">
           {me.disqualified

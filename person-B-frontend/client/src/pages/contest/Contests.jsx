@@ -7,6 +7,8 @@ import { ContestClock, StatusBadge, liveStatus } from '../../components/ContestS
 import EmptyState from '../../components/EmptyState';
 import { SkeletonRows } from '../../components/Skeleton';
 import WeeklyContestCard, { useNextWeekly } from '../../components/WeeklyContestCard';
+import { Check, Flag, Lock, Plus, ShieldCheck } from 'lucide-react';
+import { usePageTitle } from '../../hooks/usePageTitle';
 
 const TABS = [
   ['running', 'Live'],
@@ -23,6 +25,7 @@ const EMPTY = {
 
 /** Day 6: browse contests */
 export default function Contests() {
+  usePageTitle('Contests');
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') ?? 'running';
   const [list, setList] = useState(null);
@@ -43,7 +46,7 @@ export default function Contests() {
           <h1 className="text-2xl font-bold">Contests</h1>
           <p className="mt-1 text-sm text-zinc-400">Timed rounds with a live leaderboard. Partial credit for every test you pass.</p>
         </div>
-        <Link to="/contests/new" className="btn-primary ml-auto">+ Create contest</Link>
+        <Link to="/contests/new" className="btn-primary ml-auto"><Plus size={16} /> Create contest</Link>
       </div>
 
       {weekly && (
@@ -69,16 +72,16 @@ export default function Contests() {
       <div className="mt-6">
         {error && <p className="text-rose-400">{error}</p>}
         {!list && !error && <SkeletonRows rows={3} className="h-20" />}
-        {list?.length === 0 && <EmptyState icon="🏁" title={EMPTY[tab]}><Link to="/contests/new" className="text-emerald-400">Create a contest</Link></EmptyState>}
+        {list?.length === 0 && <EmptyState icon={Flag} title={EMPTY[tab]} action={<Link to="/contests/new" className="btn-primary"><Plus size={16} /> Create a contest</Link>}>Host a timed round with partial credit and a live leaderboard.</EmptyState>}
         <div className="grid gap-4 md:grid-cols-2">
           {list?.map((c) => (
             <Link key={c.slug} to={`/contests/${c.slug}`} className="card card-hover block">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={liveStatus(c, now)} />
-                {c.visibility === 'private' && <span className="text-xs text-zinc-400">🔒 Private</span>}
-                {c.proctored && <span className="text-xs text-amber-300">🛡 Proctored</span>}
+                {c.visibility === 'private' && <span className="inline-flex items-center gap-1 text-xs text-zinc-400"><Lock size={12} /> Private</span>}
+                {c.proctored && <span className="inline-flex items-center gap-1 text-xs text-amber-300"><ShieldCheck size={13} /> Proctored</span>}
                 {c.isOwner && <span className="text-xs text-amber-300">Host</span>}
-                {c.joined && <span className="text-xs text-emerald-300">✓ Joined</span>}
+                {c.joined && <span className="inline-flex items-center gap-1 text-xs text-emerald-300"><Check size={13} /> Joined</span>}
               </div>
               <h2 className="mt-2 text-lg font-semibold">{c.title}</h2>
               <p className="text-xs text-zinc-500">by {c.owner?.username ?? '—'} · {formatDateTime(c.startsAt)}</p>

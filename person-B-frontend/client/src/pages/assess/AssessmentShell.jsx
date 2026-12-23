@@ -6,6 +6,8 @@ import { useNow } from '../../hooks/useNow';
 import { useToast } from '../../context/ToastContext';
 import { useFocusMode } from '../../context/FocusContext';
 import { exitFullscreen, fullscreenSupported, useProctor } from '../../hooks/useProctor';
+import { Link2Off, ShieldCheck, TriangleAlert } from 'lucide-react';
+import IconBadge from '../../components/IconBadge';
 
 const Ctx = createContext(null);
 export const useAssessment = () => useContext(Ctx);
@@ -69,7 +71,7 @@ export default function AssessmentShell() {
     maxWarnings: data?.maxWarnings ?? 3,
     reporter: (type, opts) => api.reportAssessmentViolation(token, type, opts),
     onWarning: ({ type, warnings, maxWarnings }) =>
-      toast.error(`⚠ Warning ${warnings}/${maxWarnings}: ${REASON[type] ?? type}. ${maxWarnings - warnings} more and your test ends.`),
+      toast.error(`Warning ${warnings}/${maxWarnings}: ${REASON[type] ?? type}. ${maxWarnings - warnings} more and your test ends.`),
     onBlocked: () => toast.warning('Copy, paste and right-click are disabled during this assessment'),
     onDisqualified: () => {
       toast.error('Your assessment was ended after too many warnings.');
@@ -112,7 +114,7 @@ export default function AssessmentShell() {
   if (error) {
     return (
       <div className="mx-auto mt-20 max-w-md px-4 text-center">
-        <div className="text-5xl">🔗</div>
+        <IconBadge icon={Link2Off} tone="danger" />
         <p className="mt-3 text-lg text-rose-300">{error}</p>
         <p className="mt-1 text-sm text-zinc-500">Ask the recruiter for a new link.</p>
       </div>
@@ -125,7 +127,7 @@ export default function AssessmentShell() {
       {running && (
         <div className={`sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-800 px-4 py-2 text-sm backdrop-blur ${timeLeft < 5 * 60_000 ? 'bg-rose-950/80' : 'bg-zinc-950/90'}`}>
           <span className="font-semibold">{data.title}</span>
-          {active && <span className="text-xs text-zinc-400">🛡 Warnings {proctor.warnings}/{data.maxWarnings}</span>}
+          {active && <span className="flex items-center gap-1 text-xs text-zinc-400"><ShieldCheck size={13} /> Warnings {proctor.warnings}/{data.maxWarnings}</span>}
           <span className={`ml-auto font-mono text-lg font-bold ${timeLeft < 5 * 60_000 ? 'text-rose-300' : ''}`} aria-live="polite">
             {formatDuration(timeLeft)}
           </span>
@@ -143,7 +145,7 @@ export default function AssessmentShell() {
               </>
             ) : (
               <>
-                <div className="text-4xl">{proctor.warnings ? '⚠️' : '🛡'}</div>
+                <IconBadge icon={proctor.warnings ? TriangleAlert : ShieldCheck} tone={proctor.warnings ? 'danger' : 'warning'} size="md" />
                 <h2 className={`mt-2 text-xl font-bold ${proctor.warnings ? 'text-rose-300' : ''}`}>
                   {proctor.warnings ? `Warning ${proctor.warnings} of ${data.maxWarnings}` : 'Full screen required'}
                 </h2>

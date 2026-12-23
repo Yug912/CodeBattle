@@ -6,6 +6,8 @@ import { useToast } from '../context/ToastContext';
 import ResultPanel from './ResultPanel';
 import { useResizableHeight } from './SplitPane';
 import { play } from '../lib/sound';
+import { EDITOR_THEME, defineEditorTheme } from '../lib/editorTheme';
+import { Play } from 'lucide-react';
 
 // C++ is the preferred/default language
 const FALLBACK_LANGS = [
@@ -154,7 +156,7 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
     try {
       const { submission } = await api.submit({ problemSlug: problem.slug, language, code, roomId, contestSlug, assessmentToken });
       setResult({ kind: 'submit', ...submission });
-      if (submission.verdict === 'AC') toast.success('Accepted! 🎉');
+      if (submission.verdict === 'AC') toast.success('Accepted! All tests passed.');
       if (!roomId) play(submission.verdict === 'AC' ? 'pass' : 'fail'); // in battles the result modal plays instead
       else if (submission.verdict !== 'AC') play('fail');
       onSubmitted?.(submission);
@@ -205,7 +207,7 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
         <div className="ml-auto flex gap-2">
           {problem.samples?.length > 0 && (
             <button className="btn-secondary py-1.5" onClick={runSamples} disabled={!!busy || disabled} title="Run your code on every example and compare">
-              {busy === 'samples' ? 'Testing…' : `▶ Samples (${problem.samples.length})`}
+              {busy === 'samples' ? 'Testing…' : <><Play size={13} className="fill-current" /> Samples ({problem.samples.length})</>}
             </button>
           )}
           <button id="cb-run" className="btn-secondary py-1.5" onClick={run} disabled={!!busy || disabled} title="Run with custom input · Ctrl/⌘ + Enter">
@@ -219,7 +221,7 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
 
       <div className="min-h-0 flex-1">
         <Editor
-          theme="vs-dark"
+          theme={EDITOR_THEME} beforeMount={defineEditorTheme}
           language={monacoLang}
           value={code}
           onChange={onChange}

@@ -5,11 +5,14 @@ import { formatDateTime } from '../../lib/format';
 import { useToast } from '../../context/ToastContext';
 import EmptyState from '../../components/EmptyState';
 import { SkeletonRows } from '../../components/Skeleton';
+import { Briefcase, Plus, ShieldCheck } from 'lucide-react';
+import { usePageTitle } from '../../hooks/usePageTitle';
 
 export const inviteUrl = (token) => `${window.location.origin}/a/${token}`;
 
 /** Recruiter dashboard: my assessments */
 export default function Hiring() {
+  usePageTitle('Hiring');
   const toast = useToast();
   const [list, setList] = useState(null);
 
@@ -26,14 +29,14 @@ export default function Hiring() {
             Send candidates a short coding test. Each person gets their own timer, proctoring is on by default, and you see their score, time and code.
           </p>
         </div>
-        <Link to="/hiring/new" className="btn-primary ml-auto">+ New assessment</Link>
+        <Link to="/hiring/new" className="btn-primary ml-auto"><Plus size={16} /> New assessment</Link>
       </div>
 
       <div className="mt-6">
         {!list && <SkeletonRows rows={3} className="h-20" />}
         {list?.length === 0 && (
-          <EmptyState icon="💼" title="No assessments yet">
-            <Link to="/hiring/new" className="text-emerald-400">Create one</Link>: pick 2 problems, set a time limit, share the link.
+          <EmptyState icon={Briefcase} title="No assessments yet" action={<Link to="/hiring/new" className="btn-primary"><Plus size={16} /> New assessment</Link>}>
+            Pick a couple of problems, set a time limit and share the invite link.
           </EmptyState>
         )}
         <div className="grid gap-4 md:grid-cols-2">
@@ -43,7 +46,7 @@ export default function Hiring() {
                 <Link to={`/hiring/${a.id}`} className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-semibold hover:text-emerald-300">{a.title}</h2>
                 </Link>
-                {a.proctored && <span className="text-xs text-amber-300" title="Proctored">🛡</span>}
+                {a.proctored && <span className="text-amber-300" title="Proctored"><ShieldCheck size={16} /></span>}
                 <span className={`rounded-full px-2 py-0.5 text-xs ${a.open ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'}`}>
                   {a.open ? 'Open' : 'Closed'}
                 </span>

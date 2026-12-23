@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useFocusMode } from '../context/FocusContext';
+import { BarChart3, Briefcase, CheckCircle2, Circle, Code2, PenSquare, Plus, Swords, Trophy, User } from 'lucide-react';
 
 /** Subsequence fuzzy match: "lis" matches "Longest Increasing Subsequence". Lower score = better. */
 function score(text, query) {
@@ -59,21 +60,21 @@ export default function CommandPalette() {
 
   const items = useMemo(() => {
     const pages = [
-      ['Lobby', '/', '🏠'],
-      ['Practice problems', '/problems', '📚'],
-      ['Contests', '/contests', '🏁'],
-      ['Create a contest', '/contests/new', '➕'],
-      ['My challenges', '/challenges', '✍️'],
-      ['Write a new challenge', '/challenges/new', '➕'],
-      ['Leaderboard', '/leaderboard', '🏆'],
-      ['Hiring: my assessments', '/hiring', '💼'],
-      ['New hiring assessment', '/hiring/new', '➕'],
-      ['My profile', user ? `/u/${user.username}` : '/', '👤'],
+      ['Lobby', '/', Swords],
+      ['Practice problems', '/problems', Code2],
+      ['Contests', '/contests', Trophy],
+      ['Create a contest', '/contests/new', Plus],
+      ['My challenges', '/challenges', PenSquare],
+      ['Write a new challenge', '/challenges/new', Plus],
+      ['Leaderboard', '/leaderboard', BarChart3],
+      ['Hiring: my assessments', '/hiring', Briefcase],
+      ['New hiring assessment', '/hiring/new', Plus],
+      ['My profile', user ? `/u/${user.username}` : '/', User],
     ].map(([label, to, icon]) => ({ label, to, icon, group: 'Pages' }));
     const probs = (problems ?? []).map((p) => ({
       label: p.title,
       to: `/problems/${p.slug}`,
-      icon: p.status === 'solved' ? '✓' : '·',
+      icon: p.status === 'solved' ? CheckCircle2 : Circle,
       group: 'Problems',
       hint: `${p.difficulty}${p.tags.length ? ` · ${p.tags.slice(0, 2).join(', ')}` : ''}`,
     }));
@@ -137,7 +138,7 @@ export default function CommandPalette() {
               onClick={() => go(it)}
               className={`flex cursor-pointer items-center gap-3 px-4 py-2 text-sm ${i === active ? 'bg-emerald-500/15 text-white' : 'text-zinc-300'}`}
             >
-              <span className="w-5 text-center">{it.icon}</span>
+              <it.icon size={16} className={`shrink-0 ${it.icon === CheckCircle2 ? 'text-emerald-400' : 'text-zinc-500'}`} />
               <span className="flex-1 truncate">{it.label}</span>
               {it.hint && <span className="text-xs capitalize text-zinc-500">{it.hint}</span>}
               <span className="text-[10px] uppercase tracking-wide text-zinc-600">{it.group}</span>

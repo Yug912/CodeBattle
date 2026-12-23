@@ -12,8 +12,13 @@ import ResultModal from '../components/ResultModal';
 import Spinner from '../components/Spinner';
 import DifficultyBadge from '../components/DifficultyBadge';
 import { play } from '../lib/sound';
+import { CheckCircle2, Hourglass } from 'lucide-react';
+import Avatar from '../components/Avatar';
+import IconBadge from '../components/IconBadge';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export default function Room() {
+  usePageTitle('Battle');
   const { roomId: rawId } = useParams();
   const roomId = rawId.toUpperCase();
   const { user, refreshUser } = useAuth();
@@ -225,20 +230,20 @@ export default function Room() {
           <div className="grid grid-cols-2 gap-4">
             {slots.map((p, i) =>
               p ? (
-                <div key={p.userId} className={`card text-center ${p.ready ? 'border-emerald-500/60' : ''}`}>
-                  <div className="text-3xl">{i === 0 ? '🧑‍💻' : '👾'}</div>
-                  <div className="mt-2 font-semibold">
+                <div key={p.userId} className={`card flex flex-col items-center text-center transition ${p.ready ? 'border-emerald-500/50 bg-emerald-500/[0.04]' : ''}`}>
+                  <Avatar name={p.username} size="lg" online={p.connected} />
+                  <div className="mt-3 font-semibold">
                     {p.username} {p.userId === user.id && <span className="text-zinc-500">(you)</span>}
                   </div>
                   <div className="mt-1 text-xs text-zinc-500">{p.userId === room.hostId ? 'Host' : 'Challenger'}</div>
                   <div className={`mt-3 text-sm font-medium ${!p.connected ? 'text-amber-400' : p.ready ? 'text-emerald-400' : 'text-zinc-400'}`}>
-                    {!p.connected ? 'Disconnected…' : p.ready ? '✓ Ready' : 'Not ready'}
+                    {!p.connected ? 'Disconnected…' : p.ready ? <span className="inline-flex items-center gap-1"><CheckCircle2 size={15} /> Ready</span> : 'Not ready'}
                   </div>
                 </div>
               ) : (
                 <div key={`empty-${i}`} className="card flex flex-col items-center justify-center border-dashed text-center text-zinc-500">
-                  <div className="text-3xl opacity-40">⏳</div>
-                  <div className="mt-2 text-sm">Waiting for an opponent</div>
+                  <IconBadge icon={Hourglass} tone="muted" size="md" className="animate-pulse" />
+                  <div className="mt-3 text-sm">Waiting for an opponent</div>
                   <div className="mt-1 text-xs">Share the code <b className="font-mono">{room.id}</b></div>
                 </div>
               ),

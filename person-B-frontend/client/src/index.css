@@ -1,30 +1,64 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Brand + semantic colours. Use these names in new code (bg-brand-500, text-success…). */
+  --color-brand-200: var(--color-emerald-200);
+  --color-brand-300: var(--color-emerald-300);
+  --color-brand-400: var(--color-emerald-400);
+  --color-brand-500: var(--color-emerald-500);
+  --color-brand-600: var(--color-emerald-600);
+  --color-accent-400: var(--color-sky-400);
+  --color-success: var(--color-emerald-400);
+  --color-warning: var(--color-amber-400);
+  --color-danger: var(--color-rose-400);
+
+  /* Surfaces, darkest to lightest */
+  --color-surface-0: #08080a;
+  --color-surface-1: #111114;
+  --color-surface-2: #18181c;
+  --color-line: #232328;
+
+  /* Small grey text was hard to read on the near-black background: lift zinc-500 to ~5:1 contrast */
+  --color-zinc-500: oklch(62% 0.014 286);
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-zinc-950 text-zinc-100 antialiased; }
+body {
+  @apply bg-surface-0 text-zinc-100 antialiased;
+  font-feature-settings: "cv11", "ss01", "ss03";
+  background-image: radial-gradient(ellipse 70% 45% at 50% -10%, rgb(16 185 129 / 0.07), transparent 70%);
+  background-attachment: fixed;
+}
+::selection { background: rgb(16 185 129 / 0.3); }
+* { scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+.tabular { font-variant-numeric: tabular-nums; }
 
+@utility focus-ring {
+  @apply outline-none focus-visible:ring-2 focus-visible:ring-brand-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0;
+}
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+  @apply focus-ring inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
 }
 @utility btn-primary {
-  @apply btn bg-emerald-500 text-zinc-950 hover:bg-emerald-400;
+  @apply btn bg-brand-500 text-zinc-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_1px_2px_rgb(0_0_0/0.4)] hover:bg-brand-400;
 }
 @utility btn-secondary {
-  @apply btn bg-zinc-800 text-zinc-100 hover:bg-zinc-700;
+  @apply btn border border-white/[0.06] bg-zinc-800/80 text-zinc-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] hover:bg-zinc-700/80;
+}
+@utility btn-ghost {
+  @apply btn text-zinc-400 hover:bg-white/5 hover:text-white;
 }
 @utility btn-danger {
   @apply btn bg-rose-600 text-white hover:bg-rose-500;
 }
 @utility input {
-  @apply w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-emerald-500;
+  @apply w-full rounded-lg border border-line bg-surface-1 px-3 py-2 text-sm outline-none transition placeholder:text-zinc-500 hover:border-zinc-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:opacity-60;
 }
 @utility card {
-  @apply rounded-xl border border-zinc-800 bg-zinc-900/60 p-5;
+  @apply rounded-xl border border-line bg-surface-1/80 p-5 shadow-[inset_0_1px_0_rgb(255_255_255/0.03)];
 }
 @utility label {
   @apply mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-400;
@@ -69,3 +103,21 @@ body { @apply bg-zinc-950 text-zinc-100 antialiased; }
   .page-enter, .row-in, .float { animation: none; }
   .caret { animation: none; }
 }
+
+/* Native <select>s keep their accessible menus but get a themed closed state with our own chevron */
+select.input {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  cursor: pointer;
+}
+select.input option { background: #111114; color: #f4f4f5; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in 0.2s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } }

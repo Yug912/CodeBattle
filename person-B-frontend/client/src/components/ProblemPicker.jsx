@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import DifficultyBadge from './DifficultyBadge';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 
 /**
  * Pick problems with points (used by recruiter assessments).
@@ -61,9 +62,9 @@ export default function ProblemPicker({ value, onChange, max = 5, disabled }) {
             </label>
             {!disabled && (
               <span className="flex gap-1 text-zinc-400">
-                <button type="button" onClick={() => move(i, -1)} aria-label="Move up">↑</button>
-                <button type="button" onClick={() => move(i, 1)} aria-label="Move down">↓</button>
-                <button type="button" onClick={() => remove(i)} className="ml-1 text-rose-400" aria-label="Remove">✕</button>
+                <button type="button" className="rounded p-1 hover:bg-white/5 hover:text-white" onClick={() => move(i, -1)} aria-label="Move up"><ChevronUp size={15} /></button>
+                <button type="button" className="rounded p-1 hover:bg-white/5 hover:text-white" onClick={() => move(i, 1)} aria-label="Move down"><ChevronDown size={15} /></button>
+                <button type="button" onClick={() => remove(i)} className="ml-1 rounded p-1 text-rose-400 hover:bg-rose-500/10" aria-label="Remove"><X size={15} /></button>
               </span>
             )}
           </li>

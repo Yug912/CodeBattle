@@ -6,6 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import EmptyState from '../../components/EmptyState';
 import Spinner from '../../components/Spinner';
 import { inviteUrl } from './Hiring';
+import { Send, TriangleAlert } from 'lucide-react';
 
 const STATUS = {
   in_progress: ['● In progress', 'bg-sky-500/15 text-sky-300'],
@@ -63,7 +64,7 @@ export default function AssessmentResults() {
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">{a.title}</h1>
           <p className="text-sm text-zinc-500">
-            {a.problems.length} problems · {a.durationMinutes} min each · {a.totalPoints} pts {a.proctored && '· 🛡 proctored'}
+            {a.problems.length} problems · {a.durationMinutes} min each · {a.totalPoints} pts {a.proctored && '· proctored'}
             {a.closesAt && ` · closes ${formatDateTime(a.closesAt)}`}
           </p>
         </div>
@@ -87,7 +88,7 @@ export default function AssessmentResults() {
       </div>
       <div className="mt-3">
         {res.rows.length === 0 ? (
-          <EmptyState icon="📨" title="No candidates yet">Send the invite link. Results appear here as people finish.</EmptyState>
+          <EmptyState icon={Send} title="No candidates yet">Send the invite link. Results appear here as people finish.</EmptyState>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-zinc-800">
             <table className="w-full min-w-[760px] text-sm">
@@ -100,7 +101,7 @@ export default function AssessmentResults() {
                     <th key={p.slug} className="px-3 py-3 text-center" title={`${p.slug} · ${p.points} pts`}>Q{i + 1}</th>
                   ))}
                   <th className="px-3 py-3 text-right">Time used</th>
-                  <th className="px-3 py-3 text-right" title="Proctoring warnings">⚠</th>
+                  <th className="px-3 py-3 text-right" title="Proctoring warnings"><TriangleAlert size={13} className="ml-auto" /></th>
                   <th className="px-3 py-3" />
                 </tr>
               </thead>

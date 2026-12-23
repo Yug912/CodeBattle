@@ -64,3 +64,6 @@ export function formatClock(ms) {
   const s = total % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
+
+/** plural(1, 'try') → "1 try", plural(3, 'try', 'tries') → "3 tries" */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

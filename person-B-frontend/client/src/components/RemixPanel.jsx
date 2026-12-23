@@ -5,6 +5,7 @@ import { useNow } from '../hooks/useNow';
 import { useToast } from '../context/ToastContext';
 import { writeTestZip, writeMultiTestZip, downloadBlob, slugName } from '../lib/testZip';
 import DifficultyBadge from './DifficultyBadge';
+import { Shuffle, X } from 'lucide-react';
 
 const STEPS = [
   [0, 'Reading the full statements…'],
@@ -97,7 +98,7 @@ export default function RemixPanel({ room, onAdd }) {
   if (!open) {
     return (
       <button type="button" className="btn-secondary w-full justify-start border border-dashed border-violet-500/40 text-left" onClick={() => setOpen(true)}>
-        🔀 <span><b>Remix contests</b> <span className="text-zinc-400">· LeetCode, Codeforces or CodeChef: pick random questions from 2–4 contests and reword them</span></span>
+        <Shuffle size={16} className="shrink-0 text-violet-300" /> <span><b>Remix contests</b> <span className="text-zinc-400">· LeetCode, Codeforces or CodeChef: pick random questions from 2–4 contests and reword them</span></span>
       </button>
     );
   }
@@ -108,7 +109,7 @@ export default function RemixPanel({ room, onAdd }) {
     <div className="space-y-3 rounded-lg border border-violet-500/40 bg-violet-500/5 p-4 text-sm" role="group" aria-label="Remix contests">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="font-medium">🔀 Remix contests</div>
+          <div className="flex items-center gap-2 font-medium"><Shuffle size={16} className="text-violet-300" /> Remix contests</div>
           <p className="mt-0.5 text-xs text-zinc-400">
             Mix LeetCode, Codeforces and CodeChef contests. Random questions are picked across them (easy → hard). Each one gets a new
             name and a newly written statement with the same task, in stdin/stdout format. A reference solution and generator are
@@ -116,7 +117,7 @@ export default function RemixPanel({ room, onAdd }) {
             your unlisted challenges. Only you can see where each came from.
           </p>
         </div>
-        <button type="button" className="text-zinc-500 hover:text-white" onClick={() => setOpen(false)} aria-label="Close remix">✕</button>
+        <button type="button" className="text-zinc-500 hover:text-white" onClick={() => setOpen(false)} aria-label="Close remix"><X size={16} /></button>
       </div>
       <textarea
         className="input min-h-[96px] font-mono text-xs"

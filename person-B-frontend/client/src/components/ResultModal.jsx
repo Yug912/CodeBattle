@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { play } from '../lib/sound';
+import { ArrowRight, Code2, Flag, Handshake, Trophy } from 'lucide-react';
+import IconBadge from './IconBadge';
 
 const REASON = {
   solved: 'solved the problem first',
@@ -17,7 +19,7 @@ function RatingChange({ change }) {
   return (
     <div className="mt-4 flex items-center justify-center gap-3 rounded-lg bg-zinc-800/60 py-3 font-mono">
       <span className="text-zinc-400">{before}</span>
-      <span className="text-zinc-600">→</span>
+      <ArrowRight size={16} className="text-zinc-500" />
       <span className="text-xl font-bold">{after}</span>
       <span className={`text-lg font-semibold ${cls}`}>({delta > 0 ? '+' : ''}{delta})</span>
     </div>
@@ -49,9 +51,9 @@ export default function ResultModal({ result, meId, players, ratingChanges, onCl
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="card w-full max-w-md text-center">
-        <div className="text-6xl">{draw ? '🤝' : won ? '🏆' : '💀'}</div>
-        <h2 className={`mt-3 text-3xl font-bold ${draw ? 'text-zinc-200' : won ? 'text-emerald-400' : 'text-rose-400'}`}>
+      <div className="card toast-in w-full max-w-md p-8 text-center shadow-2xl shadow-black/60">
+        <IconBadge icon={draw ? Handshake : won ? Trophy : Flag} tone={draw ? 'muted' : won ? 'brand' : 'danger'} size="xl" />
+        <h2 className={`mt-4 text-3xl font-bold tracking-tight ${draw ? 'text-zinc-200' : won ? 'text-emerald-400' : 'text-rose-400'}`}>
           {draw ? 'Draw' : won ? 'Victory!' : 'Defeat'}
         </h2>
         <p className="mt-2 text-zinc-400">
@@ -59,7 +61,7 @@ export default function ResultModal({ result, meId, players, ratingChanges, onCl
         </p>
         <RatingChange change={ratingChanges?.[meId]} />
         <div className="mt-6 flex justify-center gap-3">
-          <button className="btn-secondary" onClick={onClose}>View code</button>
+          <button className="btn-secondary" onClick={onClose}><Code2 size={16} /> View code</button>
           <button className="btn-primary" onClick={onLobby}>Back to lobby</button>
         </div>
       </div>

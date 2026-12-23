@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useNow } from '../hooks/useNow';
 import { formatDateTime } from '../lib/format';
 import { liveStatus } from './ContestStatus';
+import { ArrowRight, Check, Trophy } from 'lucide-react';
 
 const isWeekly = (c) => c.slug.startsWith('weekly-contest-');
 
@@ -75,7 +76,7 @@ export default function WeeklyContestCard({ contest, variant = 'card' }) {
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Live now
               </span>
             ) : (
-              <span className="text-sky-300">🏆 Next weekly contest</span>
+              <span className="inline-flex items-center gap-1.5 text-sky-300"><Trophy size={13} /> Next weekly contest</span>
             )}
           </div>
           <div className={`mt-1 font-bold group-hover:text-white ${banner ? 'text-xl' : 'text-lg'}`}>{contest.title}</div>
@@ -89,7 +90,7 @@ export default function WeeklyContestCard({ contest, variant = 'card' }) {
           <Segments ms={target - now} />
         </div>
         <span className={`${live ? 'btn-primary' : 'btn-secondary'} self-start ${banner ? 'sm:self-center' : 'w-full justify-center'}`}>
-          {live ? 'Enter contest →' : contest.joined ? '✓ Registered' : 'View & register →'}
+          {live ? <>Enter contest <ArrowRight size={15} /></> : contest.joined ? <><Check size={15} /> Registered</> : <>View & register <ArrowRight size={15} /></>}
         </span>
       </div>
     </Link>

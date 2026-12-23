@@ -29,7 +29,7 @@ export default function Chat({ roomId, messages, meId }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex-1 space-y-1.5 overflow-y-auto p-3 text-sm">
-        {messages.length === 0 && <p className="text-zinc-500">Say hi 👋</p>}
+        {messages.length === 0 && <p className="text-zinc-500">No messages yet. Say hi to your opponent.</p>}
         {messages.map((m, i) => (
           <div key={i}>
             <span className={m.userId === meId ? 'text-emerald-400' : 'text-sky-400'}>{m.from}</span>

@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { formatDateTime, formatElapsed, VERDICTS } from '../../lib/format';
 import Spinner from '../../components/Spinner';
 import DifficultyBadge from '../../components/DifficultyBadge';
+import { EDITOR_THEME, defineEditorTheme } from '../../lib/editorTheme';
 
 const EVENT = {
   fullscreen_exit: 'Left full screen',
@@ -125,7 +126,7 @@ export default function CandidateReport() {
                 <span className="ml-auto text-xs text-zinc-500">{sel.language} · {formatElapsed(sel.offsetMs)} into the test</span>
               </div>
               <div className="h-[520px]">
-                <Editor theme="vs-dark" language={MONACO[sel.language] ?? sel.language} value={sel.code} options={{ readOnly: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false }} />
+                <Editor theme={EDITOR_THEME} beforeMount={defineEditorTheme} language={MONACO[sel.language] ?? sel.language} value={sel.code} options={{ readOnly: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false }} />
               </div>
             </div>
           ) : (

@@ -7,6 +7,9 @@ import { useToast } from '../context/ToastContext';
 import Spinner from '../components/Spinner';
 import { readTestZip, writeTestZip, downloadBlob, slugName } from '../lib/testZip';
 import { GENERATOR_KINDS, generatorTemplate } from '../lib/generatorTemplates';
+import { Link2, Play, Plus, TriangleAlert, Wand2 } from 'lucide-react';
+import { usePageTitle } from '../hooks/usePageTitle';
+import { EDITOR_THEME, defineEditorTheme } from '../lib/editorTheme';
 
 /**
  * Day 6: create or edit a challenge (HackerRank-style problem setting).
@@ -68,6 +71,7 @@ function Field({ label, error, children }) {
 const mono = 'input min-h-[72px] resize-y font-mono text-xs';
 
 export default function ChallengeEditor() {
+  usePageTitle('Challenge editor');
   const { slug } = useParams();
   const editing = !!slug;
   const navigate = useNavigate();
@@ -339,7 +343,7 @@ export default function ChallengeEditor() {
         // not a <form>: this sits inside the editor's own form, and forms can't be nested
         <div className="card space-y-3 border-sky-500/30" role="group" aria-label="Import from link">
           <div>
-            <h2 className="font-semibold">⚡ Import from LeetCode or Codeforces</h2>
+            <h2 className="flex items-center gap-2 font-semibold"><Link2 size={17} className="text-sky-400" /> Import from LeetCode or Codeforces</h2>
             <p className="mt-0.5 text-xs text-zinc-500">Paste a problem link to prefill this form. You review everything and add hidden tests before saving.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -431,7 +435,7 @@ export default function ChallengeEditor() {
           </div>
         ))}
         {form.samples.length < 5 && (
-          <button type="button" className="btn-secondary" onClick={() => addRow('samples', { input: '', output: '', explanation: '' })}>+ Add sample</button>
+          <button type="button" className="btn-secondary" onClick={() => addRow('samples', { input: '', output: '', explanation: '' })}><Plus size={15} /> Add sample</button>
         )}
       </Section>
 
@@ -448,7 +452,7 @@ export default function ChallengeEditor() {
             onClick={() => setGenOpen((o) => !o)}
             aria-expanded={genOpen}
           >
-            ⚙ Generate tests
+            <Wand2 size={15} /> Generate tests
           </button>
           <span className="text-xs text-zinc-500">
             <code>input/input00.txt</code> + <code>output/output00.txt</code>, or <code>1.in</code> + <code>1.out</code>
@@ -498,7 +502,7 @@ export default function ChallengeEditor() {
                 <li>You review the tests, then replace or append. Nothing is saved until you save the challenge.</li>
               </ol>
               {!form.refCode.trim() && (
-                <p className="mt-2 text-xs text-amber-300">⚠ No accepted solution yet: paste it in “Reference solution” below.</p>
+                <p className="mt-2 text-xs text-amber-300"><TriangleAlert size={13} className="mr-1 inline -mt-px" />No accepted solution yet: paste it in “Reference solution” below.</p>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -527,7 +531,7 @@ export default function ChallengeEditor() {
             </div>
             <div className="h-56 overflow-hidden rounded-lg border border-zinc-800">
               <Editor
-                theme="vs-dark"
+                theme={EDITOR_THEME} beforeMount={defineEditorTheme}
                 language={form.genLanguage}
                 value={form.genCode}
                 onChange={(v) => setForm((f) => ({ ...f, genCode: v ?? '' }))}
@@ -589,7 +593,7 @@ export default function ChallengeEditor() {
           </div>
         ))}
         {form.hiddenTests.length < 50 && (
-          <button type="button" className="btn-secondary" onClick={() => addRow('hiddenTests', { input: '', output: '' })}>+ Add test</button>
+          <button type="button" className="btn-secondary" onClick={() => addRow('hiddenTests', { input: '', output: '' })}><Plus size={15} /> Add test</button>
         )}
       </Section>
 
@@ -606,13 +610,13 @@ export default function ChallengeEditor() {
       </Section>
 
       <div ref={refSection} id="reference-solution" className="scroll-mt-20">
-      <Section title="Reference solution" hint="Your accepted solution. Optional but recommended: it checks your tests, fills missing outputs and powers ⚙ Generate tests. Only you can see it.">
+      <Section title="Reference solution" hint="Your accepted solution. Optional but recommended: it checks your tests, fills missing outputs and powers Generate tests. Only you can see it.">
         <div className="flex flex-wrap items-center gap-2">
           <select className="input w-auto" value={form.refLanguage} onChange={set('refLanguage')}>
             {LANGS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
           <button type="button" className="btn-secondary" onClick={runReference} disabled={validating}>
-            {validating ? 'Running…' : `▶ Run on all ${allTests.length} tests`}
+            {validating ? 'Running…' : <><Play size={13} className="fill-current" /> Run on all {allTests.length} tests</>}
           </button>
           {validation?.results?.length > 0 && (
             <>
@@ -623,7 +627,7 @@ export default function ChallengeEditor() {
         </div>
         <div className="h-64 overflow-hidden rounded-lg border border-zinc-800">
           <Editor
-            theme="vs-dark"
+            theme={EDITOR_THEME} beforeMount={defineEditorTheme}
             language={form.refLanguage}
             value={form.refCode}
             onChange={(v) => setForm((f) => ({ ...f, refCode: v ?? '' }))}

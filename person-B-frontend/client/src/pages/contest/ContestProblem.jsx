@@ -46,7 +46,7 @@ export default function ContestProblem() {
   const removed = proctor.disqualified;
   const ranked = status === 'running' && contest.joined && !removed;
   const banner = removed
-    ? "🚫 You were removed from this contest after too many proctoring warnings. You can read the problem but can't submit."
+    ? "You were removed from this contest after too many proctoring warnings. You can read the problem but can't submit."
     : status === 'ended'
       ? 'The contest has ended. Submissions now count as practice.'
       : contest.isOwner

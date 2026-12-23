@@ -1,15 +1,17 @@
 import { Link } from 'react-router-dom';
-import { formatElapsed } from '../../lib/format';
+import { formatElapsed, plural } from '../../lib/format';
 import EmptyState from '../../components/EmptyState';
+import { BarChart3, TriangleAlert } from 'lucide-react';
+import Medal from '../../components/Medal';
+import Avatar from '../../components/Avatar';
 
-const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
 
 function Cell({ cell, points }) {
   if (!cell) return <span className="text-zinc-700">—</span>;
   const full = cell.score >= points;
   const cls = full ? 'text-emerald-300 bg-emerald-500/10' : cell.score > 0 ? 'text-amber-300 bg-amber-500/10' : 'text-rose-300 bg-rose-500/10';
   return (
-    <span className={`inline-block min-w-14 rounded px-1.5 py-0.5 font-mono text-xs ${cls}`} title={`${cell.attempts} attempt(s)`}>
+    <span className={`inline-block min-w-14 rounded px-1.5 py-0.5 font-mono text-xs ${cls}`} title={plural(cell.attempts, 'attempt')}>
       {cell.score}
       <span className="ml-1 text-[10px] opacity-60">({cell.attempts})</span>
     </span>
@@ -21,7 +23,7 @@ export default function ContestLeaderboard({ data, meId }) {
   if (!data) return null;
   const showWarnings = data.rows.some((r) => r.warnings !== undefined); // only the host gets warning counts
   if (data.rows.length === 0) {
-    return <EmptyState icon="📊" title="No participants yet">The standings fill in as people join and submit.</EmptyState>;
+    return <EmptyState icon={BarChart3} title="No participants yet">The standings fill in as people join and submit.</EmptyState>;
   }
   return (
     <div className="overflow-x-auto rounded-xl border border-zinc-800">
@@ -35,7 +37,7 @@ export default function ContestLeaderboard({ data, meId }) {
               <th key={p.slug} className="px-3 py-3 text-center" title={`${p.slug} · ${p.points} pts`}>P{i + 1}</th>
             ))}
             <th className="px-3 py-3 text-right" title="Time of the last score improvement, from the contest start">Time</th>
-            {showWarnings && <th className="px-3 py-3 text-right" title="Proctoring warnings (host only)">⚠</th>}
+            {showWarnings && <th className="px-3 py-3 text-right" title="Proctoring warnings (host only)"><TriangleAlert size={13} className="ml-auto" /></th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800">
@@ -44,10 +46,10 @@ export default function ContestLeaderboard({ data, meId }) {
               <td className="px-3 py-2 font-mono text-zinc-400">
                 {r.disqualified ? (
                   <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-xs font-semibold text-rose-300" title="Removed after too many proctoring warnings">DQ</span>
-                ) : MEDAL[r.rank] && r.score > 0 ? MEDAL[r.rank] : r.rank}
+                ) : r.score > 0 ? <Medal rank={r.rank} /> : r.rank}
               </td>
               <td className="px-3 py-2">
-                <Link to={`/u/${r.user.username}`} className="font-medium hover:text-emerald-400">{r.user.username}</Link>
+                <Link to={`/u/${r.user.username}`} className="inline-flex items-center gap-2 font-medium hover:text-emerald-400"><Avatar name={r.user.username} size="xs" />{r.user.username}</Link>
                 {r.user.id === meId && <span className="ml-2 text-xs text-emerald-400">you</span>}
               </td>
               <td className="px-3 py-2 text-right font-mono font-semibold">{r.score}</td>

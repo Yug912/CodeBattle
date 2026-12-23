@@ -5,6 +5,7 @@ import { toLocalInput } from '../../lib/format';
 import { useToast } from '../../context/ToastContext';
 import ProblemPicker from '../../components/ProblemPicker';
 import Spinner from '../../components/Spinner';
+import { ShieldCheck } from 'lucide-react';
 
 const DURATIONS = [30, 45, 60, 90, 120, 180];
 
@@ -105,7 +106,7 @@ export default function AssessmentEditor() {
           <label className="flex items-start gap-3">
             <input type="checkbox" className="mt-1 h-4 w-4 accent-emerald-500" checked={form.proctored} onChange={(e) => setForm((f) => ({ ...f, proctored: e.target.checked }))} disabled={locked} />
             <span>
-              <span className="font-medium">🛡 Proctored</span>
+              <span className="flex items-center gap-1.5 font-medium"><ShieldCheck size={15} className="text-amber-300" /> Proctored</span>
               <span className="block text-xs text-zinc-400">Full screen required, no copy/paste. Leaving full screen or switching tabs gives a warning, and you see the full event log.</span>
             </span>
           </label>

@@ -11,6 +11,8 @@ import DifficultyBadge from '../../components/DifficultyBadge';
 import Spinner from '../../components/Spinner';
 import ContestLeaderboard from './ContestLeaderboard';
 import { useContestShell } from './ContestShell';
+import { Ban, Check, Lock, ShieldCheck } from 'lucide-react';
+import { usePageTitle } from '../../hooks/usePageTitle';
 
 /** Day 6: contest home. Overview, join, problems, live standings. */
 export default function Contest() {
@@ -21,6 +23,7 @@ export default function Contest() {
   const toast = useToast();
   const navigate = useNavigate();
   const { contest, board, error, refresh, skewMs } = useContestLive(slug);
+  usePageTitle(contest?.title ?? 'Contest');
   const shell = useContestShell();
   const { proctor } = shell;
   const [code, setCode] = useState(params.get('code') ?? '');
@@ -76,8 +79,8 @@ export default function Contest() {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={status} />
-            {contest.visibility === 'private' && <span className="text-xs text-zinc-400">🔒 Private</span>}
-            {contest.proctored && <span className="text-xs text-amber-300">🛡 Proctored</span>}
+            {contest.visibility === 'private' && <span className="inline-flex items-center gap-1 text-xs text-zinc-400"><Lock size={12} /> Private</span>}
+            {contest.proctored && <span className="inline-flex items-center gap-1 text-xs text-amber-300"><ShieldCheck size={13} /> Proctored</span>}
           </div>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{contest.title}</h1>
           <p className="mt-1 text-sm text-zinc-500">
@@ -114,7 +117,7 @@ export default function Contest() {
               )}
               {contest.proctored && (
                 <span className="mt-1 block text-xs text-amber-300">
-                  🛡 Proctored: full screen required. Leaving it, switching tabs or switching windows gives a warning, and {contest.maxWarnings} warnings remove you. Copy & paste are disabled.
+                  <ShieldCheck size={13} className="inline -mt-px" /> Proctored: full screen required. Leaving it, switching tabs or switching windows gives a warning, and {contest.maxWarnings} warnings remove you. Copy & paste are disabled.
                 </span>
               )}
             </span>
@@ -126,11 +129,11 @@ export default function Contest() {
         )}
         {proctor.disqualified && (
           <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm text-rose-200">
-            🚫 You were removed from this contest after {contest.maxWarnings} proctoring warnings. Your past submissions stay, but you're not ranked.
+            <Ban size={15} className="mr-1.5 inline -mt-px" />You were removed from this contest after {contest.maxWarnings} proctoring warnings. Your past submissions stay, but you're not ranked.
           </div>
         )}
         {contest.joined && status !== 'ended' && !proctor.disqualified && (
-          <div className="rounded-lg bg-emerald-500/10 px-4 py-2 text-sm text-emerald-300">✓ You're in. {status === 'upcoming' ? 'Problems unlock when the countdown hits zero.' : 'Pick a problem below.'}</div>
+          <div className="rounded-lg bg-emerald-500/10 px-4 py-2 text-sm text-emerald-300"><Check size={15} className="mr-1 inline -mt-px" />You're in. {status === 'upcoming' ? 'Problems unlock when the countdown hits zero.' : 'Pick a problem below.'}</div>
         )}
         {contest.isOwner && (
           <div className="card flex flex-wrap items-center gap-3 border-amber-500/30 text-sm">
@@ -186,7 +189,7 @@ export default function Contest() {
                       <span className="ml-auto flex items-center gap-3 text-sm">
                         {my && (
                           <span className={`font-mono ${full ? 'text-emerald-300' : my.score > 0 ? 'text-amber-300' : 'text-rose-300'}`}>
-                            {full ? '✓ ' : ''}{my.score} / {p.points}
+                            {full && <Check size={13} className="mr-1 inline -mt-px" />}{my.score} / {p.points}
                           </span>
                         )}
                         {!my && <span className="font-mono text-zinc-400">{p.points} pts</span>}
@@ -199,7 +202,7 @@ export default function Contest() {
           ) : (
             <div className="card text-center text-zinc-400">
               {status === 'upcoming' ? (
-                <>🔒 Problems unlock in <b className="font-mono text-zinc-200">{formatDuration(new Date(contest.startsAt) - now)}</b>.</>
+                <><Lock size={14} className="mr-1 inline -mt-px" />Problems unlock in <b className="font-mono text-zinc-200">{formatDuration(new Date(contest.startsAt) - now)}</b>.</>
               ) : (
                 <>Join the contest to see its {contest.problemCount} problems.</>
               )}
@@ -223,7 +226,7 @@ export default function Contest() {
             </ul>
             {contest.proctored && (
               <>
-                <h3 className="mt-5 text-sm font-semibold">🛡 Proctoring</h3>
+                <h3 className="mt-5 flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} /> Proctoring</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-zinc-400">
                   <li>The contest runs in full screen. The navigation bar is hidden.</li>
                   <li>Leaving full screen, switching tabs or windows, reloading, or leaving the contest page gives a warning (events in the same second count once).</li>

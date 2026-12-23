@@ -7,19 +7,22 @@ import ProgressRing from '../components/ProgressRing';
 import DailyProblemCard from '../components/DailyProblemCard';
 import EmptyState from '../components/EmptyState';
 import { SkeletonRows } from '../components/Skeleton';
+import { CheckCircle2, CircleDashed, Dices, Plus, Search, SearchX } from 'lucide-react';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 const DIFFS = ['easy', 'medium', 'hard'];
 const DIFF_ORDER = { easy: 0, medium: 1, hard: 2 };
 const BAR = { easy: 'bg-emerald-400', medium: 'bg-amber-400', hard: 'bg-rose-400' };
 
 function StatusIcon({ status }) {
-  if (status === 'solved') return <span className="text-emerald-400" title="Solved">✓</span>;
-  if (status === 'attempted') return <span className="text-amber-400" title="Attempted">◐</span>;
+  if (status === 'solved') return <CheckCircle2 size={16} className="text-emerald-400" aria-label="Solved" />;
+  if (status === 'attempted') return <CircleDashed size={16} className="text-amber-400" aria-label="Attempted" />;
   return <span className="text-zinc-700" title="Not tried">○</span>;
 }
 
 /** Practice: searchable, filterable problem list with your progress (interactive UI) */
 export default function Problems() {
+  usePageTitle('Practice');
   const toast = useToast();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -111,7 +114,7 @@ export default function Problems() {
     const from = pool.length ? pool : visible;
     if (!from.length) return toast.info('No problems match your filters');
     const p = from[Math.floor(Math.random() * from.length)];
-    toast.info(`🎲 ${p.title}`);
+    toast.info(`Random pick: ${p.title}`);
     navigate(`/problems/${p.slug}`);
   }
 
@@ -126,9 +129,9 @@ export default function Problems() {
             <span className="text-sm text-zinc-500">{problems ? `${visible.length} of ${problems.length} problems` : ''}</span>
             <div className="ml-auto flex gap-2">
               <button className="btn-secondary" onClick={pickRandom} disabled={!problems} title="Random unsolved problem from the current filter">
-                🎲 Random
+                <Dices size={16} /> Random
               </button>
-              <Link to="/challenges/new" className="btn-secondary">+ Create challenge</Link>
+              <Link to="/challenges/new" className="btn-secondary"><Plus size={16} /> Create challenge</Link>
             </div>
           </div>
 
@@ -144,7 +147,7 @@ export default function Problems() {
                   onChange={(e) => setParam('q', e.target.value)}
                   aria-label="Search problems"
                 />
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500">⌕</span>
+                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
               </div>
               <select className="input min-w-0 flex-1 sm:w-auto sm:flex-none" value={status} onChange={(e) => setParam('status', e.target.value)} aria-label="Status">
                 <option value="">Any status</option>
@@ -200,7 +203,7 @@ export default function Problems() {
             {error && <p className="text-rose-400">{error}</p>}
             {!problems && !error && <SkeletonRows rows={8} className="h-12" />}
             {problems && visible.length === 0 && (
-              <EmptyState icon="🔍" title="No problems match">
+              <EmptyState icon={SearchX} title="No problems match">
                 <button className="text-emerald-400" onClick={() => setParams({}, { replace: true })}>Clear the filters</button>
               </EmptyState>
             )}

@@ -7,6 +7,8 @@ import ProblemView from '../components/ProblemView';
 import Workspace from '../components/Workspace';
 import Spinner from '../components/Spinner';
 import { SplitPane } from '../components/SplitPane';
+import { CheckCircle2 } from 'lucide-react';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 function Submissions({ list, onLoad }) {
   if (!list) return <div className="p-5 text-sm text-zinc-500">Loading…</div>;
@@ -36,6 +38,7 @@ function Submissions({ list, onLoad }) {
 export default function Practice() {
   const { slug } = useParams();
   const [problem, setProblem] = useState(null);
+  usePageTitle(problem?.title ?? 'Practice');
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('description');
   const [subs, setSubs] = useState(null);
@@ -86,7 +89,7 @@ export default function Practice() {
             {label}
           </button>
         ))}
-        {solved && <span className="ml-auto pr-2 text-xs text-emerald-400">✓ Solved</span>}
+        {solved && <span className="ml-auto flex items-center gap-1 pr-2 text-xs text-emerald-400"><CheckCircle2 size={14} /> Solved</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'description' ? (
