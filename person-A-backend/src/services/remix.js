@@ -1,6 +1,7 @@
 /**
- * LeetCode contest remix: take 2–4 LeetCode contests, pick random questions across them, and turn each into
- * a NEW CodeBattle problem: Claude renames and rewrites it (new story, same task, stdin/stdout format) and
+ * Contest remix: take 2–4 contests from LeetCode, Codeforces and/or CodeChef, pick random questions across them, and
+ * turn each into a NEW CodeBattle problem: an AI (Claude or Adaption Labs) renames and rewrites it (new story, same task,
+ * stdin/stdout format) and
  * writes a C++ reference solution and a test generator; our judge then builds the samples and hidden tests.
  *
  * The problems are saved as the host's unlisted challenges. The original link is kept host-only (remixedFrom),
@@ -12,7 +13,7 @@ import { z } from 'zod';
 import { Problem } from '../models/Problem.js';
 import { makeSlug } from '../utils/slug.js';
 import { starters } from '../seed/helpers.js';
-import { fetchLeetCodeContest, fetchLeetCodeDraft, ImportError } from './importer.js';
+import { fetchContestQuestions, fetchQuestionDraft, questionKey, creditDifficulty, ImportError } from './importer.js';
 import { batch, generateFromProgram } from './testgen.js';
 import { logger } from '../utils/logger.js';
 
@@ -22,8 +23,10 @@ export const MODEL = 'claude-opus-5-5';
 const TESTS_PER_PROBLEM = 12;
 const LIMITS = { timeLimitMs: 2000, memoryLimitMb: 256 };
 
-/** LeetCode points → our difficulty (weekly: Q1 = 3 easy, Q2/Q3 = 4–5 medium, Q4 = 6–7 hard) */
-export const creditDifficulty = (credit) => (credit <= 3 ? 'easy' : credit <= 5 ? 'medium' : 'hard');
+export { creditDifficulty };
+/** A question's difficulty: normalised questions carry it; bare LeetCode ones have points (credit) */
+const qDifficulty = (q) => q.difficulty ?? creditDifficulty(q.credit);
+const qKey = (q) => (q.ref ? questionKey(q) : q.titleSlug);
 
 /** Wanted difficulties for n problems, shaped like a weekly round: ~¼ easy, ~½ medium, ~¼ hard */
 export function difficultyShape(n) {
@@ -48,7 +51,7 @@ export function orderCandidates(pool, n, rng = Math.random) {
   const left = shuffle([...pool], rng);
   const first = [];
   for (const d of difficultyShape(n)) {
-    const i = left.findIndex((q) => creditDifficulty(q.credit) === d);
+    const i = left.findIndex((q) => qDifficulty(q) === d);
     first.push(...left.splice(i >= 0 ? i : 0, left.length ? 1 : 0));
   }
   return [...first, ...left];
@@ -72,8 +75,8 @@ const SYSTEM = `You are an experienced competitive-programming problem setter fo
 You get a problem from a past contest. Turn it into a problem for a new contest, so that contestants can't search for the original:
 
 - Same computational task, same answer for the same data, and a similar difficulty.
-- A NEW title and a NEW story or setting. Rename every variable and object, and write every sentence yourself. Don't copy phrases from the original, and don't mention LeetCode, the original title or the source.
-- Programs read stdin and write stdout: convert function parameters into a plain input format (counts first, then space-separated values, one record per line; no brackets or quotes). Give the exact output format.
+- A NEW title and a NEW story or setting. Rename every variable and object, and write every sentence yourself. Don't copy phrases from the original, and don't mention LeetCode, Codeforces, CodeChef, the original title or the source.
+- Programs read stdin and write stdout. If the original is in function form (LeetCode), convert its parameters into a plain input format (counts first, then space-separated values, one record per line; no brackets or quotes). Give the exact output format.
 - Constraints may be lowered so the largest input stays under 200 KB of text (for example n ≤ 20000 when values are up to 10^9). Keep them tight enough that a slow solution would still fail.
 - sampleInputs: 2–3 small inputs that follow the input format exactly, each ending in a newline. Don't give sample outputs; they are computed from your solution.
 - solutionCpp: a correct C++17 program for the new format, using an efficient algorithm (64-bit where sums can overflow). It must read stdin and print only the answer.
@@ -89,7 +92,11 @@ const sourceText = (draft) =>
     `Difficulty: ${draft.difficulty}`,
     `Statement:\n${draft.description}`,
     `Constraints:\n${draft.constraints}`,
-    ...draft.samples.map((s, i) => `Example ${i + 1} (LeetCode notation, one parameter per line):\nInput:\n${s.input}Output: ${s.output}`),
+    ...draft.samples.map((s, i) =>
+      draft.notation === 'stdin'
+        ? `Example ${i + 1} (already stdin/stdout):\nInput:\n${s.input}\nOutput:\n${s.output}`
+        : `Example ${i + 1} (LeetCode notation, one parameter per line):\nInput:\n${s.input}Output: ${s.output}`,
+    ),
   ].join('\n\n');
 
 export async function rewriteWithClaude(draft) {
@@ -225,7 +232,7 @@ const clip = (s, n) => String(s ?? '').slice(0, n);
 
 /** Rewrite + build tests + save one problem. Throws (with a reason) if anything about it doesn't work. */
 async function buildProblem(q, { userId, rewrite, fetchDraft }) {
-  const { draft } = await fetchDraft(q.titleSlug);
+  const draft = await fetchDraft(q);
   const r = await rewrite(draft);
   const language = r.language ?? 'cpp'; // Claude always writes C++; tests may pass another language
   const solution = { language, code: r.solutionCpp };
@@ -248,7 +255,7 @@ async function buildProblem(q, { userId, rewrite, fetchDraft }) {
   const problem = await Problem.create({
     slug: makeSlug(title),
     title,
-    difficulty: creditDifficulty(q.credit),
+    difficulty: qDifficulty(q),
     tags: r.tags.map((t) => clip(t.toLowerCase().replace(/[^a-z0-9]+/g, '-'), 20)).filter(Boolean).slice(0, 4),
     description: clip(r.description, 10_000),
     inputFormat: clip(r.inputFormat, 2000),
@@ -262,7 +269,7 @@ async function buildProblem(q, { userId, rewrite, fetchDraft }) {
     visibility: 'unlisted',
     referenceSolution: solution,
     generator,
-    remixedFrom: { site: 'leetcode', url: `https://leetcode.com/problems/${q.titleSlug}/`, title: q.title, contest: q.contest },
+    remixedFrom: { site: q.site ?? 'leetcode', url: q.url ?? `https://leetcode.com/problems/${q.titleSlug}/`, title: q.title, contest: q.contest },
   });
   return {
     slug: problem.slug,
@@ -275,21 +282,33 @@ async function buildProblem(q, { userId, rewrite, fetchDraft }) {
 }
 
 /**
- * Remix contests into `count` new problems. Dependencies are injectable for tests.
+ * Pool the questions of every contest (de-duplicated) and order them for picking: the first `count` are the picks
+ * (shaped easy → hard), the rest are backups. Returns { picks, poolSize }.
+ */
+export async function planRemix({ contests, count }, { fetchContest = fetchContestQuestions, rng = Math.random } = {}) {
+  const lists = await Promise.all(contests.map((c) => fetchContest(c).then((qs) => qs.map((q) => ({ contest: c.label ?? c, ...q })))));
+  const seen = new Set();
+  const pool = lists.flat().filter((q) => !seen.has(qKey(q)) && seen.add(qKey(q)));
+  if (pool.length < count) throw new RemixError(`Those contests have ${pool.length} questions in total. Ask for at most ${pool.length}.`);
+  return { picks: orderCandidates(pool, count, rng), poolSize: pool.length };
+}
+
+/**
+ * Remix contests into `count` new problems. `picks` (from planRemix, with pasted statements for Codeforces) may be
+ * passed in; otherwise the contests are planned here. Dependencies are injectable for tests.
  * Returns { problems, failed: {from, reason}[], poolSize }.
  */
 export async function remixContests(
-  { contests, count, userId },
-  { fetchContest = fetchLeetCodeContest, fetchDraft = fetchLeetCodeDraft, rewrite = rewriteProblem, rng = Math.random } = {},
+  { contests, count, userId, picks, poolSize },
+  { fetchContest = fetchContestQuestions, fetchDraft = fetchQuestionDraft, rewrite = rewriteProblem, rng = Math.random } = {},
 ) {
-  // 1. pool every contest's questions (de-duplicated)
-  const lists = await Promise.all(contests.map((c) => fetchContest(c).then((qs) => qs.map((q) => ({ ...q, contest: c })))));
-  const seen = new Set();
-  const pool = lists.flat().filter((q) => !seen.has(q.titleSlug) && seen.add(q.titleSlug));
-  if (pool.length < count) throw new RemixError(`Those contests have ${pool.length} questions in total. Ask for at most ${pool.length}.`);
+  // 1. the ordered questions: picks first, backups after
+  if (!picks) ({ picks, poolSize } = await planRemix({ contests, count }, { fetchContest, rng }));
+  // Codeforces questions can only be used when the host pasted their statement
+  const queue = picks.filter((q) => !q.needsStatement || String(q.statement ?? '').trim());
+  if (!queue.length) throw new RemixError('Paste the statement of at least one picked Codeforces problem (Codeforces doesn\'t let servers download statements).');
 
   // 2. build problems in parallel; when one fails, its slot takes the next backup question
-  const queue = orderCandidates(pool, count, rng);
   const problems = [];
   const failed = [];
   let authFailure = null;
@@ -304,7 +323,7 @@ export async function remixContests(
       } catch (e) {
         if (e instanceof RemixError) authFailure = e; // API key / rate limit: every other question would fail the same way
         const reason = e instanceof ImportError || e instanceof RemixError || e instanceof Error ? e.message : String(e);
-        logger.warn({ question: q.titleSlug, reason }, 'remix: problem skipped');
+        logger.warn({ question: qKey(q), reason }, 'remix: problem skipped');
         failed.push({ from: { title: q.title, contest: q.contest }, reason });
       } finally {
         inFlight--;
@@ -319,5 +338,5 @@ export async function remixContests(
   // P1 = easiest
   const order = { easy: 0, medium: 1, hard: 2 };
   problems.sort((a, b) => order[a.difficulty] - order[b.difficulty]);
-  return { problems, failed, poolSize: pool.length };
+  return { problems, failed, poolSize: poolSize ?? picks.length };
 }

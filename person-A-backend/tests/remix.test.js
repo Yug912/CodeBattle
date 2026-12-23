@@ -4,7 +4,8 @@ vi.mock('../src/services/realtime.js', () => ({ getRoom: vi.fn(), notifySubmissi
 
 const { api, makeUser, setupDB, teardownDB } = await import('./helpers.js');
 const { Problem } = await import('../src/models/Problem.js');
-const { remixContests, orderCandidates, difficultyShape, creditDifficulty } = await import('../src/services/remix.js');
+const { remixContests, planRemix, orderCandidates, difficultyShape, creditDifficulty } = await import('../src/services/remix.js');
+const { parseContestRef, codechefDifficulties, fetchQuestionDraft } = await import('../src/services/importer.js');
 
 beforeAll(setupDB);
 afterAll(teardownDB);
@@ -12,7 +13,7 @@ afterAll(teardownDB);
 // Two fake LeetCode contests, 4 questions each (credit 3 = easy … 6 = hard)
 const contestQs = (c) => [3, 4, 5, 6].map((credit, i) => ({ title: `${c} Q${i + 1}`, titleSlug: `${c}-q${i + 1}`, credit }));
 const fetchContest = vi.fn(async (c) => contestQs(c));
-const fetchDraft = vi.fn(async (slug) => ({ draft: { title: `Original ${slug}`, difficulty: 'medium', description: 'x', constraints: '', samples: [] } }));
+const fetchDraft = vi.fn(async (q) => ({ title: `Original ${q.titleSlug ?? q.title}`, difficulty: 'medium', description: q.statement ?? 'x', constraints: '', samples: [], notation: 'stdin' }));
 // A stand-in for Claude: a "double the number" problem in Python (so the real judge can build the tests)
 const rewriteOk = (draft) => ({
   language: 'python',
@@ -100,11 +101,73 @@ describe('remix: building a contest', () => {
     expect(one.status).toBe(400);
     const bad = await api().post('/api/contests/remix').set(host.auth).send({ contests: ['weekly-contest-400', 'two-sum'] });
     expect(bad.status).toBe(400);
-    expect(JSON.stringify(bad.body)).toMatch(/not a LeetCode contest/);
+    expect(JSON.stringify(bad.body)).toMatch(/not a contest we know/);
     const dup = await api().post('/api/contests/remix').set(host.auth).send({ contests: ['weekly-contest-400', 'https://leetcode.com/contest/weekly-contest-400/'] });
     expect(dup.status).toBe(400);
     expect(JSON.stringify(dup.body)).toMatch(/2 different contests/);
     const anon = await api().post('/api/contests/remix').send({ contests: ['weekly-contest-1', 'weekly-contest-2'] });
     expect(anon.status).toBe(401);
+  });
+});
+
+describe('remix: LeetCode, Codeforces and CodeChef contests', () => {
+  let host;
+  beforeAll(async () => {
+    host = await makeUser('rmx2');
+  });
+
+  it('understands contest ids and links from all three sites', () => {
+    const key = (r) => parseContestRef(r)?.key ?? null;
+    expect(key('weekly-contest-400')).toBe('leetcode:weekly-contest-400');
+    expect(key('https://leetcode.com/contest/biweekly-contest-130/')).toBe('leetcode:biweekly-contest-130');
+    expect(key('https://codeforces.com/contest/2000')).toBe('codeforces:2000');
+    expect(key('CF 1999')).toBe('codeforces:1999');
+    expect(key('https://www.codechef.com/START150D')).toBe('codechef:START150D');
+    expect(key('start150')).toBe('codechef:START150');
+    expect(key('https://www.codechef.com/problems/IOI2024')).toBe(null);
+    expect(key('two-sum')).toBe(null);
+  });
+
+  it('rates CodeChef problems by how many people solved them', () => {
+    expect(codechefDifficulties([{ successful_submissions: '1000' }, { successful_submissions: '300' }, { successful_submissions: '20' }])).toEqual(['easy', 'medium', 'hard']);
+  });
+
+  it('needs a pasted statement for Codeforces (servers may not download it)', async () => {
+    const q = { site: 'codeforces', ref: { contestId: 2000, index: 'A' }, title: '2000A. Primary Task', difficulty: 'easy' };
+    await expect(fetchQuestionDraft(q)).rejects.toThrow(/paste the statement/);
+    const d = await fetchQuestionDraft({ ...q, statement: 'Given n integers, print their sum. The first line has n, the second the numbers.' });
+    expect(d).toMatchObject({ notation: 'stdin', description: expect.stringContaining('print their sum') });
+  });
+
+  it('pools mixed sites, and only uses Codeforces picks that have a statement', async () => {
+    const lc = (c) => [['easy', 'a'], ['medium', 'b'], ['hard', 'c']].map(([difficulty, x]) => ({ site: 'leetcode', ref: { titleSlug: `${c.id}-${x}` }, title: `${c.id} ${x}`, difficulty }));
+    const cf = (c) => [['easy', 'A'], ['medium', 'B'], ['hard', 'C']].map(([difficulty, index]) => ({ site: 'codeforces', ref: { contestId: Number(c.id), index }, title: `${c.id}${index}`, difficulty, needsStatement: true }));
+    const fetchMixed = vi.fn(async (c) => (c.site === 'codeforces' ? cf(c) : lc(c)));
+    const contests = [parseContestRef('weekly-contest-1'), parseContestRef('cf2000')];
+
+    const plan = await planRemix({ contests, count: 2 }, { fetchContest: fetchMixed, rng: () => 0.99 });
+    expect(plan.poolSize).toBe(6);
+    expect(plan.picks.map((q) => q.contest)).toContain('Codeforces 2000');
+
+    // paste one Codeforces statement; the others are left out
+    const picks = plan.picks.map((q) => (q.site === 'codeforces' && q.ref.index === 'A' ? { ...q, statement: 'Print twice the number you are given on the only line of input.' } : q));
+    const used = [];
+    const out = await remixContests(
+      { contests, count: 2, userId: host.user.id, picks, poolSize: plan.poolSize },
+      { fetchDraft: async (q) => (used.push(q), fetchDraft(q)), rewrite: async (d) => rewriteOk(d) },
+    );
+    expect(out.problems).toHaveLength(2);
+    expect(used.filter((q) => q.site === 'codeforces').every((q) => q.statement)).toBe(true);
+
+    const onlyCf = plan.picks.filter((q) => q.site === 'codeforces');
+    await expect(remixContests({ contests, count: 2, userId: host.user.id, picks: onlyCf }, { fetchDraft, rewrite: async (d) => rewriteOk(d) })).rejects.toThrow(/Paste the statement/);
+  });
+
+  it('accepts validated picks only', async () => {
+    const res = await api()
+      .post('/api/contests/remix')
+      .set(host.auth)
+      .send({ contests: ['weekly-contest-1', 'cf2000'], picks: [{ site: 'leetcode', ref: { titleSlug: '../../etc' }, title: 'x', difficulty: 'easy', contest: 'c' }] });
+    expect(res.status).toBe(400);
   });
 });

@@ -172,11 +172,36 @@ export async function fetchLeetCodeDraft(titleSlug) {
   return leetcodeToDraft(data?.question, url);
 }
 
-/** "weekly-contest-400", "biweekly-contest-130" or a contest link → contest slug, or null */
-export function parseContestRef(raw) {
-  const s = String(raw ?? '').trim().toLowerCase();
-  const m = s.match(/(?:^|\/contest\/)((?:bi)?weekly-contest-\d{1,4})(?:[/?#]|$)/);
+/** "weekly-contest-400", "biweekly-contest-130" or a LeetCode contest link → contest slug, or null */
+function parseLeetCodeContest(s) {
+  const m = s.toLowerCase().match(/(?:^|\/contest\/)((?:bi)?weekly-contest-\d{1,4})(?:[/?#]|$)/);
   return m ? m[1] : null;
+}
+
+const CC_RESERVED = new Set(['PROBLEMS', 'PRACTICE', 'USERS', 'CONTESTS', 'LEARN', 'IDE', 'RATINGS', 'COMPETE', 'DISCUSS', 'API', 'SUBMIT', 'STATUS']);
+
+/**
+ * A contest reference → { site, id, key, label } or null.
+ *  - LeetCode:   weekly-contest-400 · biweekly-contest-130 · leetcode.com/contest/weekly-contest-400/
+ *  - Codeforces: codeforces.com/contest/2000 · cf2000 · codeforces 2000
+ *  - CodeChef:   codechef.com/START150D · START150D · cc START150
+ */
+export function parseContestRef(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s || s.length > 200) return null;
+  const make = (site, id, label) => ({ site, id, key: `${site}:${id}`, label });
+
+  const lc = parseLeetCodeContest(s);
+  if (lc) return make('leetcode', lc, lc);
+
+  const cf = s.match(/codeforces\.com\/contests?\/(\d{1,5})(?:[/?#]|$)/i) ?? s.match(/^(?:cf|codeforces)[\s:#-]*(\d{1,5})$/i);
+  if (cf) return make('codeforces', cf[1], `Codeforces ${cf[1]}`);
+
+  const ccUrl = s.match(/codechef\.com\/(?:contests\/)?([A-Za-z0-9_]{3,24})(?:[/?#]|$)/i);
+  if (ccUrl && !CC_RESERVED.has(ccUrl[1].toUpperCase())) return make('codechef', ccUrl[1].toUpperCase(), ccUrl[1].toUpperCase());
+  const cc = s.match(/^(?:(?:cc|codechef)[\s:#-]*)?([A-Za-z]{2,12}\d{1,4}[A-Da-d]?)$/i);
+  if (cc && !/^cf\d/i.test(cc[1])) return make('codechef', cc[1].toUpperCase(), cc[1].toUpperCase());
+  return null;
 }
 
 const LC_CONTEST_QUERY = `query q($contestSlug: String!) {
@@ -247,3 +272,140 @@ export async function importProblem(rawUrl) {
   const target = parseProblemUrl(rawUrl);
   return target.site === 'leetcode' ? importLeetCode(target) : importCodeforces(target);
 }
+
+// ---------------------------------------------------------------- contests on every site (for the remix)
+/** LeetCode points → difficulty (weekly: Q1 = 3 easy, Q2/Q3 = 4–5 medium, Q4 = 6–7 hard) */
+export const creditDifficulty = (credit) => (credit <= 3 ? 'easy' : credit <= 5 ? 'medium' : 'hard');
+/** Codeforces problem letter → difficulty, for brand-new problems that have no rating yet */
+const cfIndexDifficulty = (index) => (/^[AB]/.test(index) ? 'easy' : /^[CD]/.test(index) ? 'medium' : 'hard');
+
+/**
+ * CodeChef has no per-problem difficulty in its contest data, so solve counts stand in for it:
+ * solved by ≥ 40% as many people as the most-solved problem = easy, ≥ 8% = medium, else hard.
+ */
+export function codechefDifficulties(problems) {
+  const solved = problems.map((p) => Number(p.successful_submissions) || 0);
+  const top = Math.max(1, ...solved);
+  return solved.map((n) => (n / top >= 0.4 ? 'easy' : n / top >= 0.08 ? 'medium' : 'hard'));
+}
+
+const CC_API = 'https://www.codechef.com/api/contests';
+const ccCode = (s) => /^[A-Z0-9_]{1,30}$/.test(s);
+
+async function fetchCodeChefContestOnce(code) {
+  const data = await getJson(`${CC_API}/${code}`);
+  if (data?.status !== 'success') return [];
+  const list = data.problems ? (Array.isArray(data.problems) ? data.problems : Object.values(data.problems)) : [];
+  return list.filter((p) => ccCode(String(p.code ?? '')) && p.category_name !== 'unscored').map((p) => ({ ...p, contestCode: code }));
+}
+
+/**
+ * A CodeChef contest's problems with a difficulty each. A Starters round without a division letter (START150) means
+ * all its divisions: each division is rated on its own solve counts, the lowest division (most contestants) first, and
+ * a problem that only higher divisions have is at least medium.
+ */
+async function fetchCodeChefContest(code) {
+  let rated = [];
+  const direct = await fetchCodeChefContestOnce(code);
+  if (direct.length) {
+    const d = codechefDifficulties(direct);
+    rated = direct.map((p, i) => ({ p, difficulty: d[i] }));
+  } else if (!/[A-D]$/.test(code)) {
+    const divisions = await Promise.all(['D', 'C', 'B', 'A'].map((x) => fetchCodeChefContestOnce(code + x).catch(() => [])));
+    const seen = new Set();
+    let first = true;
+    for (const list of divisions.filter((l) => l.length)) {
+      const d = codechefDifficulties(list);
+      list.forEach((p, i) => {
+        if (seen.has(p.code)) return;
+        seen.add(p.code);
+        rated.push({ p, difficulty: first || d[i] !== 'easy' ? d[i] : 'medium' });
+      });
+      first = false;
+    }
+  }
+  if (!rated.length) throw new ImportError(`CodeChef has no contest "${code}" with public problems`);
+  return rated.map(({ p, difficulty }) => ({
+    site: 'codechef',
+    ref: { contest: p.contestCode, code: p.code },
+    title: String(p.name ?? p.code),
+    difficulty,
+    url: `https://www.codechef.com/problems/${p.code}`,
+  }));
+}
+
+async function fetchCodeforcesContest(contestId) {
+  const all = await codeforcesProblems();
+  const list = [...all.values()].filter((p) => String(p.contestId) === String(contestId));
+  if (!list.length) throw new ImportError(`Codeforces has no contest ${contestId} in its problem list (very new or gym contests aren't listed)`);
+  return list
+    .sort((a, b) => a.index.localeCompare(b.index, 'en', { numeric: true }))
+    .map((p) => ({
+      site: 'codeforces',
+      ref: { contestId: p.contestId, index: p.index },
+      title: `${p.contestId}${p.index}. ${p.name}`,
+      difficulty: p.rating ? cfDifficulty(p.rating) : cfIndexDifficulty(p.index),
+      url: `https://codeforces.com/contest/${p.contestId}/problem/${p.index}`,
+      needsStatement: true, // Codeforces blocks servers from its statement pages: the host pastes it
+    }));
+}
+
+/** Stable id of a question, for de-duplication */
+export const questionKey = (q) =>
+  q.site === 'leetcode' ? `leetcode:${q.ref.titleSlug}` : q.site === 'codechef' ? `codechef:${q.ref.code}` : `codeforces:${q.ref.contestId}${q.ref.index}`;
+
+/** The questions of one contest (any site), normalised to { site, ref, title, difficulty, url, needsStatement?, contest } */
+export async function fetchContestQuestions(contest) {
+  let list;
+  if (contest.site === 'leetcode') {
+    list = (await fetchLeetCodeContest(contest.id)).map((q) => ({
+      site: 'leetcode',
+      ref: { titleSlug: q.titleSlug },
+      title: q.title,
+      difficulty: creditDifficulty(q.credit),
+      url: `https://leetcode.com/problems/${q.titleSlug}/`,
+    }));
+  } else if (contest.site === 'codechef') {
+    list = await fetchCodeChefContest(contest.id);
+  } else if (contest.site === 'codeforces') {
+    list = await fetchCodeforcesContest(contest.id);
+  } else {
+    throw new ImportError(`Unknown contest site "${contest.site}"`);
+  }
+  return list.map((q) => ({ ...q, contest: contest.label ?? contest.id }));
+}
+
+const section = (name, text) => (String(text ?? '').trim() ? `\n\n${name}:\n${String(text).trim()}` : '');
+
+/**
+ * The full statement of a picked question, as a draft for the rewrite:
+ * { title, difficulty, description, constraints, samples: [{input, output}], notation: 'leetcode' | 'stdin' }
+ */
+export async function fetchQuestionDraft(q) {
+  if (q.site === 'leetcode') {
+    const { draft } = await fetchLeetCodeDraft(q.ref.titleSlug);
+    return { ...draft, notation: 'leetcode' };
+  }
+  if (q.site === 'codechef') {
+    const { contest, code } = q.ref;
+    if (!ccCode(contest) || !ccCode(code)) throw new ImportError('bad CodeChef problem code');
+    const data = await getJson(`${CC_API}/${contest}/problems/${code}`);
+    const pc = data?.problemComponents;
+    if (data?.status !== 'success' || !pc?.statement) throw new ImportError(`CodeChef didn't return the statement of ${code}`);
+    return {
+      title: data.problem_name ?? q.title,
+      difficulty: q.difficulty,
+      description: `${pc.statement.trim()}${section('Input format', pc.inputFormat)}${section('Output format', pc.outputFormat)}`,
+      constraints: String(pc.constraints ?? '').trim(),
+      samples: (pc.sampleTestCases ?? []).filter((t) => !t.isDeleted).slice(0, 3).map((t) => ({ input: String(t.input ?? ''), output: String(t.output ?? '') })),
+      notation: 'stdin',
+    };
+  }
+  if (q.site === 'codeforces') {
+    const statement = String(q.statement ?? '').trim();
+    if (statement.length < 40) throw new ImportError(`paste the statement of Codeforces ${q.ref.contestId}${q.ref.index} (Codeforces doesn't let servers download it)`);
+    return { title: q.title, difficulty: q.difficulty, description: statement, constraints: '', samples: [], notation: 'stdin' };
+  }
+  throw new ImportError(`Unknown site "${q.site}"`);
+}
+

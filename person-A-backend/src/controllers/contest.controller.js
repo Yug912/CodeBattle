@@ -13,7 +13,7 @@ import { notifyContestUpdate } from '../services/realtime.js';
 import { applyViolation, VIOLATIONS } from '../services/proctoring.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/HttpError.js';
 import { parseContestRef, ImportError } from '../services/importer.js';
-import { remixContests, RemixError } from '../services/remix.js';
+import { planRemix, remixContests, RemixError } from '../services/remix.js';
 
 const MIN_DURATION = 10 * 60_000;
 const MAX_DURATION = 14 * 24 * 3600_000;
@@ -303,29 +303,83 @@ export async function contestProblem(req, res) {
 }
 
 // ---------------------------------------------------------------- remix LeetCode contests
-export const remixSchema = z.object({
-  contests: z
-    .array(z.string().trim().min(1).max(200))
-    .min(2, 'Give at least 2 LeetCode contests')
-    .max(4, 'At most 4 contests')
-    .transform((list, ctx) => {
-      const slugs = list.map(parseContestRef);
-      const bad = list.find((_, i) => !slugs[i]);
-      if (bad) ctx.addIssue({ code: 'custom', message: `"${bad}" is not a LeetCode contest. Use e.g. weekly-contest-400 or its link.` });
-      return [...new Set(slugs.filter(Boolean))];
-    })
-    .refine((s) => s.length >= 2, 'Give at least 2 different contests'),
+const contestList = z
+  .array(z.string().trim().min(1).max(200))
+  .min(2, 'Give at least 2 contests')
+  .max(4, 'At most 4 contests')
+  .transform((list, ctx) => {
+    const refs = list.map(parseContestRef);
+    const bad = list.find((_, i) => !refs[i]);
+    if (bad) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `"${bad}" is not a contest we know. Use e.g. weekly-contest-400, codeforces.com/contest/2000 or START150D (or their links).`,
+      });
+    }
+    const seen = new Set();
+    return refs.filter((r) => r && !seen.has(r.key) && seen.add(r.key));
+  })
+  .refine((s) => s.length >= 2, 'Give at least 2 different contests');
+
+const slugish = z.string().regex(/^[a-z0-9-]{1,120}$/);
+const ccCode = z.string().regex(/^[A-Z0-9_]{1,30}$/);
+// A picked question, sent back by the editor after planning (ids are validated: the server builds every URL itself)
+const pick = z.discriminatedUnion('site', [
+  z.object({ site: z.literal('leetcode'), ref: z.object({ titleSlug: slugish }) }),
+  z.object({ site: z.literal('codechef'), ref: z.object({ contest: ccCode, code: ccCode }) }),
+  z.object({
+    site: z.literal('codeforces'),
+    ref: z.object({ contestId: z.coerce.number().int().positive().max(99999), index: z.string().regex(/^[A-Z][0-9]?$/) }),
+    statement: z.string().max(20_000).optional(),
+  }),
+]).and(
+  z.object({
+    title: z.string().trim().min(1).max(200),
+    difficulty: z.enum(['easy', 'medium', 'hard']),
+    contest: z.string().trim().max(100),
+  }),
+);
+const pickUrl = (q) =>
+  q.site === 'leetcode'
+    ? `https://leetcode.com/problems/${q.ref.titleSlug}/`
+    : q.site === 'codechef'
+      ? `https://www.codechef.com/problems/${q.ref.code}`
+      : `https://codeforces.com/contest/${q.ref.contestId}/problem/${q.ref.index}`;
+
+export const remixPlanSchema = z.object({
+  contests: contestList,
   count: z.coerce.number().int().min(2).max(8).default(4),
 });
 
-/**
- * POST /contests/remix: builds new problems from random questions of 2–4 LeetCode contests (renamed and reworded by
- * Claude, tests built by our judge). They're saved as the host's unlisted challenges; the editor adds them to the contest.
- */
-export async function remixContest(req, res) {
+export const remixSchema = remixPlanSchema.extend({
+  picks: z
+    .array(pick)
+    .min(1)
+    .max(60)
+    .transform((list) => list.map((q) => ({ ...q, url: pickUrl(q), needsStatement: q.site === 'codeforces' })))
+    .optional(),
+  poolSize: z.coerce.number().int().min(1).max(500).optional(),
+});
+
+/** POST /contests/remix/plan: the random picks (and backups) across the contests, before anything is built */
+export async function planContestRemix(req, res) {
   const { contests, count } = req.valid.body;
   try {
-    const out = await remixContests({ contests, count, userId: req.user.id });
+    res.json(await planRemix({ contests, count }));
+  } catch (e) {
+    if (e instanceof ImportError || e instanceof RemixError) throw badRequest(e.message);
+    throw e;
+  }
+}
+
+/**
+ * POST /contests/remix: builds new problems from random questions of 2–4 LeetCode / Codeforces / CodeChef contests
+ * (renamed and reworded by AI, tests built by our judge). They're saved as the host's unlisted challenges; the editor adds them to the contest.
+ */
+export async function remixContest(req, res) {
+  const { contests, count, picks, poolSize } = req.valid.body;
+  try {
+    const out = await remixContests({ contests, count, picks, poolSize, userId: req.user.id });
     if (!out.problems.length) throw badRequest(`No problem could be built. ${out.failed[0]?.reason ?? ''}`.trim());
     res.status(201).json(out);
   } catch (e) {
