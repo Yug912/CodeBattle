@@ -44,11 +44,29 @@ export async function createSession(req, res) {
 }
 
 /** GET /remix-sessions?contest=slug: the caller's latest session for a contest (or their latest unlinked one) */
+const UNFINISHED_DAYS = 7;
+
+/**
+ * GET /remix-sessions?contest=slug: the caller's latest session for that contest.
+ * GET /remix-sessions?unlinked=1: their latest remix not yet saved into a contest (last 7 days, not dismissed),
+ * so a new contest page reopens it in any browser.
+ */
 export async function findSession(req, res) {
   const { RemixSession } = await import('../models/RemixSession.js');
   const contest = typeof req.query.contest === 'string' ? req.query.contest : null;
-  const s = await RemixSession.findOne({ owner: req.user.id, ...(contest ? { contestSlug: contest } : {}) }).sort({ updatedAt: -1 });
+  const filter = { owner: req.user.id };
+  if (contest) filter.contestSlug = contest;
+  else if (req.query.unlinked) Object.assign(filter, { contestSlug: null, dismissed: { $ne: true }, updatedAt: { $gte: new Date(Date.now() - UNFINISHED_DAYS * 86_400_000) } });
+  const s = await RemixSession.findOne(filter).sort({ updatedAt: -1 });
   res.json({ session: s ? await view(s) : null });
+}
+
+/** POST /remix-sessions/:id/dismiss: "Start a new remix" (the session stays saved, it just isn't reopened) */
+export async function dismiss(req, res) {
+  const s = await svc.loadSession(req.params.id, req.user.id);
+  s.dismissed = true;
+  await s.save();
+  res.status(204).end();
 }
 
 export async function getSession(req, res) {

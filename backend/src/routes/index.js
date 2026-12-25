@@ -89,6 +89,7 @@ router.get('/remix-sessions/:id', requireAuth, remixSessions.getSession);
 router.post('/remix-sessions/:id/statements', requireAuth, validate(remixSessions.statementSchema), remixSessions.setStatement);
 router.post('/remix-sessions/:id/contests', requireAuth, importLimiter, validate(remixSessions.addContestSchema), remixSessions.addContest);
 router.post('/remix-sessions/:id/link', requireAuth, validate(remixSessions.linkSchema), remixSessions.linkContest);
+router.post('/remix-sessions/:id/dismiss', requireAuth, remixSessions.dismiss);
 router.post('/remix-sessions/:id/build', requireAuth, aiLimiter, remixSessions.build);
 router.post('/remix-sessions/:id/retry', requireAuth, aiLimiter, remixSessions.retry);
 router.post('/remix-sessions/:id/chat', requireAuth, aiLimiter, validate(remixSessions.chatSchema), remixSessions.chat);

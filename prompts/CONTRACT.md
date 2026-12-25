@@ -107,7 +107,8 @@ Each AI-made problem also keeps up to 6 small inputs (input ≤ 80 characters, o
 | Method | Path | Body | Response |
 |---|---|---|---|
 | POST | `/remix-sessions` | `{ contests: string[2–4], count: 2–8, contestSlug? }` (contests as for `/contests/remix/plan`). Pools every question and saves the session; nothing is built yet. 10 per minute | `201 { session: RemixSessionView }` |
-| GET | `/remix-sessions?contest=slug` | — | `200 { session: RemixSessionView \| null }`: the caller's latest session for that contest (without `contest`: their latest) |
+| GET | `/remix-sessions?contest=slug` or `?unlinked=1` | — | `200 { session: RemixSessionView \| null }`: the caller's latest session for that contest, or (`unlinked=1`, used by a new contest page in any browser) their latest session not yet linked to a contest, updated in the last 7 days and not dismissed |
+| POST | `/remix-sessions/:id/dismiss` | — "Start a new remix": the session stays saved but isn't reopened on a new contest page | `204` |
 | GET | `/remix-sessions/:id` | — | `200 { session }`. Poll this while `build.status` is `running` |
 | POST | `/remix-sessions/:id/statements` | `{ index, statement (40–20000 chars), examples?: {input, output}[≤5] }`: a Codeforces question's pasted statement | `200 { session }` |
 | POST | `/remix-sessions/:id/contests` | `{ contest }`: add another contest's new questions to the pool | `200 { session }` |

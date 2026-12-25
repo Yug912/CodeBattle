@@ -123,6 +123,32 @@ describe('remix sessions: saved, built in the background, owner-only', () => {
     expect(now.pool.some((it) => it.state === 'interrupted')).toBe(false);
   });
 
+  it('reopens the latest unfinished remix on a new contest page in any browser, until it is dismissed or saved', async () => {
+    const u = await makeUser('rsu');
+    expect((await api().get('/api/remix-sessions?unlinked=1').set(u.auth)).body.session).toBe(null);
+    const first = await newSession(u);
+    const second = await newSession(u);
+    expect((await api().get('/api/remix-sessions?unlinked=1').set(u.auth)).body.session.id).toBe(second.id); // the latest
+    expect((await api().get('/api/remix-sessions?unlinked=1').set(other.auth)).body.session).toBe(null); // never someone else's
+
+    expect((await api().post(`/api/remix-sessions/${second.id}/dismiss`).set(other.auth)).status).toBe(404);
+    expect((await api().post(`/api/remix-sessions/${second.id}/dismiss`).set(u.auth)).status).toBe(204);
+    expect((await api().get('/api/remix-sessions?unlinked=1').set(u.auth)).body.session.id).toBe(first.id);
+    expect((await api().get(`/api/remix-sessions/${second.id}`).set(u.auth)).status).toBe(200); // still saved
+
+    // once it's saved into a contest, it belongs to that contest's page
+    const c = await api().post('/api/contests').set(u.auth).send({ title: 'Later Cup', description: 'x', startsAt: new Date(Date.now() + 3_600_000).toISOString(), durationMinutes: 60, problems: [{ slug: 'sum-of-two', points: 100 }] });
+    expect(c.status).toBe(201);
+    await api().post(`/api/remix-sessions/${first.id}/link`).set(u.auth).send({ contestSlug: c.body.contest.slug }).expect(200);
+    expect((await api().get('/api/remix-sessions?unlinked=1').set(u.auth)).body.session).toBe(null);
+    expect((await api().get(`/api/remix-sessions?contest=${c.body.contest.slug}`).set(u.auth)).body.session.id).toBe(first.id);
+
+    // a remix left alone for over a week isn't reopened
+    const old = await newSession(u);
+    await RemixSession.collection.updateOne({ _id: new (await import('mongoose')).default.Types.ObjectId(old.id) }, { $set: { updatedAt: new Date(Date.now() - 8 * 86_400_000) } });
+    expect((await api().get('/api/remix-sessions?unlinked=1').set(u.auth)).body.session).toBe(null);
+  });
+
   it("doesn't let another user open or change a session", async () => {
     const s = await newSession(host);
     for (const [method, path, body] of [

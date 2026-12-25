@@ -55,6 +55,7 @@ const remixSessionSchema = new mongoose.Schema(
   {
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     contestSlug: String, // set once the contest is saved
+    dismissed: { type: Boolean, default: false }, // the host chose "Start a new remix": don't reopen it on a new contest page
     contests: [{ key: String, site: String, id: String, label: String, _id: false }],
     count: Number,
     pool: [poolItemSchema],
