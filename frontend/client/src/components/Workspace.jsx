@@ -23,6 +23,7 @@ let languagesCache = null;
  * - scope: 'practice' or a roomId (keeps drafts separate per battle)
  * - roomId: sent with submissions during a battle
  * - disabled: lock the editor (e.g. after the battle ends)
+ * - lockedReason: lock only Run and Submit, with a short reason shown (e.g. during a contest Dry Run)
  */
 const FONT_KEY = 'cb_font';
 const readFont = () => {
@@ -33,7 +34,7 @@ const readFont = () => {
   }
 };
 
-export default function Workspace({ problem, scope = 'practice', roomId, contestSlug, assessmentToken, points, disabled, noClipboard, onSubmitted, loadRequest }) {
+export default function Workspace({ problem, scope = 'practice', roomId, contestSlug, assessmentToken, points, disabled, lockedReason, noClipboard, onSubmitted, loadRequest }) {
   const noClipboardRef = useRef(noClipboard);
   noClipboardRef.current = noClipboard;
   const toast = useToast();
@@ -204,16 +205,17 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
           <span className="w-6 text-center font-mono">{fontSize}</span>
           <button className="px-1.5 py-1 hover:text-white" onClick={() => changeFont(1)} aria-label="Larger font">A+</button>
         </span>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex items-center gap-2">
+          {lockedReason && <span className="hidden text-xs text-amber-300 md:inline" data-testid="run-locked">{lockedReason}</span>}
           {problem.samples?.length > 0 && (
-            <button className="btn-secondary py-1.5" onClick={runSamples} disabled={!!busy || disabled} title="Run your code on every example and compare">
+            <button className="btn-secondary py-1.5" onClick={runSamples} disabled={!!busy || disabled || !!lockedReason} title="Run your code on every example and compare">
               {busy === 'samples' ? 'Testing…' : <><Play size={13} className="fill-current" /> Samples ({problem.samples.length})</>}
             </button>
           )}
-          <button id="cb-run" className="btn-secondary py-1.5" onClick={run} disabled={!!busy || disabled} title="Run with custom input · Ctrl/⌘ + Enter">
+          <button id="cb-run" className="btn-secondary py-1.5" onClick={run} disabled={!!busy || disabled || !!lockedReason} title="Run with custom input · Ctrl/⌘ + Enter">
             {busy === 'run' ? 'Running…' : 'Run'}
           </button>
-          <button id="cb-submit" className="btn-primary py-1.5" onClick={submit} disabled={!!busy || disabled} title="Ctrl/⌘ + Shift + Enter">
+          <button id="cb-submit" className="btn-primary py-1.5" onClick={submit} disabled={!!busy || disabled || !!lockedReason} title="Ctrl/⌘ + Shift + Enter">
             {busy === 'submit' ? 'Judging…' : 'Submit'}
           </button>
         </div>

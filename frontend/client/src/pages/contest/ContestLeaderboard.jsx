@@ -14,6 +14,13 @@ function Cell({ cell, points }) {
     <span className={`inline-block min-w-14 rounded px-1.5 py-0.5 font-mono text-xs ${cls}`} title={plural(cell.attempts, 'attempt')}>
       {cell.score}
       <span className="ml-1 text-[10px] opacity-60">({cell.attempts})</span>
+      {cell.dryRun && (
+        <span
+          data-testid="dry-run-mark"
+          className={`ml-1 inline-block h-2 w-2 rounded-full ${cell.dryRun.state === 'full' ? 'bg-emerald-400' : 'bg-amber-400'}`}
+          title={cell.dryRun.state === 'full' ? `Fully submitted (${cell.dryRun.pct}%)` : `Partially submitted (${cell.dryRun.pct}%)`}
+        />
+      )}
     </span>
   );
 }

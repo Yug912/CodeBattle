@@ -6,6 +6,7 @@ import { ContestClock, liveStatus } from '../../components/ContestStatus';
 import ProblemView from '../../components/ProblemView';
 import Workspace from '../../components/Workspace';
 import Spinner from '../../components/Spinner';
+import DryRunPanel from '../../components/DryRunPanel';
 import { useContestShell } from './ContestShell';
 
 /** Day 6: solve a contest problem. Submissions count only while the contest is live and you've joined. */
@@ -16,6 +17,7 @@ export default function ContestProblem() {
   const [error, setError] = useState(null);
   const now = useNow(1000);
   const { proctor } = useContestShell();
+  const [dryRunning, setDryRunning] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -71,7 +73,13 @@ export default function ContestProblem() {
       {banner && <div className="bg-zinc-800/60 px-4 py-1.5 text-center text-xs text-zinc-300">{banner}</div>}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
         <div className="min-h-0 border-zinc-800 lg:border-r"><ProblemView problem={data.problem} /></div>
-        <div className="min-h-[600px] lg:min-h-0">
+        <div className="flex min-h-[600px] flex-col lg:min-h-0">
+          {ranked && data.dryRun?.enabled && (
+            <div className="max-h-[50%] shrink-0 overflow-y-auto border-b border-zinc-800 p-2">
+              <DryRunPanel slug={slug} problemSlug={problemSlug} solved={!!data.my?.solved} onRunning={setDryRunning} onScored={load} />
+            </div>
+          )}
+          <div className="min-h-0 flex-1">
           <Workspace
             problem={data.problem}
             scope={`contest-${slug}`}
@@ -80,7 +88,9 @@ export default function ContestProblem() {
             disabled={status === 'upcoming' || (removed && status === 'running')}
             noClipboard={proctor.noClipboard}
             onSubmitted={ranked ? load : undefined}
+            lockedReason={dryRunning ? 'Locked during your Dry Run' : undefined}
           />
+          </div>
         </div>
       </div>
     </div>
