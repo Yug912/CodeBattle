@@ -1,8 +1,9 @@
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { User } from '../models/User.js';
 import { Match } from '../models/Match.js';
 import { Submission } from '../models/Submission.js';
-import { notFound } from '../utils/HttpError.js';
+import { badRequest, notFound } from '../utils/HttpError.js';
 
 export const leaderboardQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -32,12 +33,13 @@ export async function profile(req, res) {
   const total = user.wins + user.losses + user.draws;
   const recentMatches = matches.map((m) => {
     const pub = m.toPublic();
-    const opponent = pub.players.find((p) => p.id !== id) ?? null;
+    const opponent = pub.bot ? { username: pub.bot.username, rating: pub.bot.rating, bot: true } : (pub.players.find((p) => p.id !== id) ?? null);
     return {
       id: pub.id,
       problemSlug: pub.problemSlug,
       opponent,
-      result: pub.winnerId == null ? 'draw' : pub.winnerId === id ? 'win' : 'loss',
+      unranked: pub.unranked,
+      result: pub.winnerId === id ? 'win' : pub.botWon ? 'loss' : pub.winnerId == null ? 'draw' : 'loss',
       reason: pub.reason,
       ratingDelta: pub.ratingChanges?.[id]?.delta ?? null,
       ratingAfter: pub.ratingChanges?.[id]?.after ?? null,
@@ -66,4 +68,12 @@ export async function profile(req, res) {
     recentMatches: recentMatches.slice(0, 20),
     ratingHistory,
   });
+}
+
+/** GET /internal/users/:id/rating: the player's current rating, for fair matchmaking (realtime service only) */
+export async function internalRating(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) throw badRequest('Invalid user id');
+  const user = await User.findById(req.params.id).select('rating');
+  if (!user) throw notFound('User not found');
+  res.json({ rating: user.rating });
 }

@@ -93,3 +93,11 @@ export async function getProblem(req, res) {
   if (!problem || !(await canViewProblem(problem, req.user?.id))) throw notFound('Problem not found');
   res.json({ problem: problem.toPublic() });
 }
+
+/** GET /internal/problems/:slug/test-count: how many tests a battle submission runs (samples + hidden), never the tests */
+export async function internalTestCount(req, res) {
+  const problem = await Problem.findOne({ slug: String(req.params.slug) }).select('+hiddenTests samples');
+  if (!problem) throw notFound('Problem not found');
+  res.json({ total: problem.samples.length + problem.hiddenTests.length });
+}
+

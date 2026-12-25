@@ -9,6 +9,9 @@ const matchSchema = new mongoose.Schema(
     reason: { type: String, enum: ['solved', 'timeout', 'forfeit'], required: true },
     progress: mongoose.Schema.Types.Mixed, // { userId: { passed, total, verdict, attempts } }
     ratingChanges: mongoose.Schema.Types.Mixed, // { userId: { before, after, delta } } (Day 4)
+    // CPU opponent: the human is the only player; the bot is stored here. Bot matches are unranked.
+    bot: { type: { username: String, rating: Number, _id: false }, default: null },
+    botWon: { type: Boolean, default: false }, // a bot win is a loss for the human, not a draw
     startedAt: Date,
     endedAt: Date,
   },
@@ -26,6 +29,9 @@ matchSchema.methods.toPublic = function () {
     reason: this.reason,
     progress: this.progress,
     ratingChanges: this.ratingChanges ?? null,
+    bot: this.bot?.username ? { username: this.bot.username, rating: this.bot.rating } : null,
+    botWon: !!this.botWon,
+    unranked: !!this.bot?.username,
     startedAt: this.startedAt,
     endedAt: this.endedAt,
   };

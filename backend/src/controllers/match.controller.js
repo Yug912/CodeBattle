@@ -16,12 +16,18 @@ export const recordSchema = z.object({
   startedAt: z.number(),
   endedAt: z.number(),
   progress: z.record(z.string(), z.any()).optional(),
+  // CPU opponent (unranked): players = [the human], winnerId = the human or null, botWon = the bot solved/won
+  bot: z.object({ username: z.string().trim().min(1).max(40), rating: z.number().int().min(0).max(5000) }).optional(),
+  botWon: z.boolean().optional(),
 });
 
 /** POST /internal/matches. Called by realtime when a battle ends. Idempotent per roomId. */
 export async function recordMatch(req, res) {
   const b = req.valid.body;
   if (b.winnerId && !b.players.includes(b.winnerId)) throw badRequest('Winner is not a player');
+  if (b.bot && b.players.length !== 1) throw badRequest('A bot match has exactly one human player');
+  if (!b.bot && b.botWon) throw badRequest('botWon needs a bot');
+  if (b.botWon && b.winnerId) throw badRequest('Only one side can win');
 
   const result = await Match.updateOne(
     { roomId: b.roomId },
@@ -35,13 +41,15 @@ export async function recordMatch(req, res) {
         progress: b.progress,
         startedAt: new Date(b.startedAt),
         endedAt: new Date(b.endedAt),
+        bot: b.bot ?? null,
+        botWon: !!b.botWon,
       },
     },
     { upsert: true },
   );
 
-  // Only rate the first time (retries are no-ops). Rated only for real 1v1 games.
-  if (result.upsertedCount === 1 && b.players.length === 2 && b.players[0] !== b.players[1]) {
+  // Only rate the first time (retries are no-ops). Rated only for real 1v1 games: bot matches are unranked.
+  if (result.upsertedCount === 1 && !b.bot && b.players.length === 2 && b.players[0] !== b.players[1]) {
     await applyRatings(b);
   }
   const match = await Match.findOne({ roomId: b.roomId });

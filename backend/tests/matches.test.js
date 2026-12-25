@@ -80,3 +80,70 @@ describe('matches, Elo, leaderboard, profiles', () => {
     expect(res.body.matches).toHaveLength(2);
   });
 });
+
+describe('internal rating lookup (fair matchmaking)', () => {
+  let u;
+  beforeAll(async () => {
+    u = await makeUser('rater');
+  });
+
+  it("needs the internal key and returns the player's rating from the database", async () => {
+    expect((await api().get(`/api/internal/users/${u.user.id}/rating`)).status).toBe(401);
+    expect((await api().get(`/api/internal/users/${u.user.id}/rating`).set({ 'x-internal-key': 'nope' })).status).toBe(401);
+    const ok = await api().get(`/api/internal/users/${u.user.id}/rating`).set(INTERNAL);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ rating: 1200 });
+  });
+
+  it('400 for a bad id, 404 for an unknown user', async () => {
+    expect((await api().get('/api/internal/users/not-an-id/rating').set(INTERNAL)).status).toBe(400);
+    expect((await api().get('/api/internal/users/507f1f77bcf86cd799439011/rating').set(INTERNAL)).status).toBe(404);
+  });
+});
+
+
+describe('CPU opponent matches (unranked)', () => {
+  let h;
+  let other;
+  beforeAll(async () => {
+    h = await makeUser('botfan');
+    other = await makeUser('botfan2');
+  });
+  const botBody = (roomId, extra) => ({ ...matchBody(roomId, [h.user.id], null, 'solved'), bot: { username: 'Byte', rating: 1230 }, ...extra });
+
+  it('records a bot win as a loss for the human, with no Elo or W/L/D change', async () => {
+    const res = await api().post('/api/internal/matches').set(INTERNAL).send(botBody('BOT1', { botWon: true }));
+    expect(res.status).toBe(201);
+    expect(res.body.match).toMatchObject({ players: [h.user.id], winnerId: null, botWon: true, unranked: true, bot: { username: 'Byte', rating: 1230 }, ratingChanges: null });
+
+    await api().post('/api/internal/matches').set(INTERNAL).send(botBody('BOT2', { winnerId: h.user.id, reason: 'timeout' }));
+    await api().post('/api/internal/matches').set(INTERNAL).send(botBody('BOT3', { reason: 'timeout' })); // a real draw
+
+    const prof = await api().get(`/api/users/${h.user.username}`);
+    expect(prof.body.user).toMatchObject({ rating: 1200, wins: 0, losses: 0, draws: 0 });
+    const byRoom = Object.fromEntries(prof.body.recentMatches.map((m) => [m.id, m]));
+    const results = prof.body.recentMatches.map((m) => m.result).sort();
+    expect(results).toEqual(['draw', 'loss', 'win']);
+    const loss = Object.values(byRoom).find((m) => m.result === 'loss');
+    expect(loss).toMatchObject({ opponent: { username: 'Byte', bot: true }, unranked: true, ratingDelta: null });
+    expect(prof.body.ratingHistory).toEqual([]);
+
+    const mine = await api().get('/api/matches/mine').set(h.auth);
+    expect(mine.body.matches.every((m) => m.unranked && m.bot.username === 'Byte')).toBe(true);
+  });
+
+  it('rejects inconsistent bot matches', async () => {
+    expect((await api().post('/api/internal/matches').set(INTERNAL).send({ ...botBody('BOT4'), players: [h.user.id, other.user.id] })).status).toBe(400);
+    expect((await api().post('/api/internal/matches').set(INTERNAL).send(botBody('BOT5', { botWon: true, winnerId: h.user.id }))).status).toBe(400);
+    expect((await api().post('/api/internal/matches').set(INTERNAL).send({ ...matchBody('BOT6', [h.user.id], null), botWon: true })).status).toBe(400);
+  });
+
+  it('exposes only the test count of a problem, to the realtime service', async () => {
+    expect((await api().get('/api/internal/problems/sum-of-two/test-count')).status).toBe(401);
+    const res = await api().get('/api/internal/problems/sum-of-two/test-count').set(INTERNAL);
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body)).toEqual(['total']);
+    expect(res.body.total).toBeGreaterThan(1);
+    expect((await api().get('/api/internal/problems/nope-nope/test-count').set(INTERNAL)).status).toBe(404);
+  });
+});
