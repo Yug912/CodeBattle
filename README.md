@@ -86,12 +86,12 @@ cd ../client && cp .env.example .env && npm install && npm run dev   # http://lo
 
 | Suite | Command | Count |
 |---|---|---|
-| API + judge + challenges + contests + proctoring + assessments + import + weekly + Dry Run + remix checks + remix sessions + Contest Assistant | `cd backend && npm test` | 170 |
+| API + judge + challenges + contests + proctoring + assessments + import + weekly + Dry Run + remix checks + remix sessions + Contest Assistant | `cd backend && npm test` | 171 |
 | Every official problem is solvable | `cd backend && npm run verify:problems` | 257 problems |
 | Judge in the Docker sandbox | `cd backend && npm run test:docker` | 18 |
 | Judge smoke, all 4 languages | `cd backend && JUDGE_MODE=docker npm run judge:smoke` | 21 checks |
 | Realtime | `cd frontend/realtime && npm test` | 48 |
-| Client | `cd frontend/client && npm test` | 72 |
+| Client | `cd frontend/client && npm test` | 73 |
 | Full-stack two-player script | `cd frontend/realtime && npm run test:e2e` (API + realtime running) | 31 checks |
 
 The API tests need a MongoDB at `127.0.0.1:27017` (or set `TEST_MONGO_URI`). They use their own `codebattle_test` database and drop it afterwards.

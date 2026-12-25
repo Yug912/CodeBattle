@@ -7,7 +7,7 @@ import { useState } from 'react';
 const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
 vi.mock('../src/context/ToastContext', () => ({ useToast: () => toast }));
 vi.mock('../src/lib/api', () => ({
-  api: { createRemixSession: vi.fn(), buildRemix: vi.fn(), setRemixStatement: vi.fn(), retryRemix: vi.fn(), challenge: vi.fn() },
+  api: { createRemixSession: vi.fn(), dismissRemix: vi.fn(async () => {}), buildRemix: vi.fn(), setRemixStatement: vi.fn(), retryRemix: vi.fn(), challenge: vi.fn() },
 }));
 vi.mock('../src/lib/testZip', () => ({
   writeTestZip: vi.fn(async () => 'zip-one'),
@@ -114,6 +114,14 @@ describe('Remix contests panel (saved sessions)', () => {
     api.retryRemix.mockResolvedValue({ session: session({ build: { status: 'running' }, pool: [item(0, { state: 'queued' })] }) });
     await user.click(screen.getByRole('button', { name: /retry the interrupted work/i }));
     expect(api.retryRemix).toHaveBeenCalledWith('s1');
+  });
+
+  it('"Start a new remix" dismisses the old one on the server and shows the form again', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={session({ pool: [item(0, { state: 'in_use', problemSlug: 'x' })], built: { x: { title: 'X', difficulty: 'easy', tests: 3 } } })} />);
+    await user.click(screen.getByRole('button', { name: 'Start a new remix' }));
+    expect(api.dismissRemix).toHaveBeenCalledWith('s1');
+    expect(screen.getByRole('button', { name: /remix contests/i })).toBeInTheDocument();
   });
 
   it('can only ask for as many problems as the contest has room for', async () => {

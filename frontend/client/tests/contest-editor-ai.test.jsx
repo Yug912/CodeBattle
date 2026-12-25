@@ -34,12 +34,11 @@ const session = {
 describe('Contest editor with a saved remix', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.setItem('remixSession:new', 's9');
   });
 
-  it('reopens the session, labels the AI-made problem, asks before publishing it unchecked, and links the session', async () => {
+  it('reopens the host\'s unfinished remix from the server, labels the AI-made problem, asks before publishing it unchecked, and links the session', async () => {
     const user = userEvent.setup();
-    api.remixSession.mockResolvedValue({ session });
+    api.findRemixSession.mockResolvedValue({ session });
     api.aiStatus.mockResolvedValue({ problems: { 'lantern-row': { title: 'Lantern Row', checks: { compiles: true }, hostCheck: null, source: { title: 'Original Q' } } } });
     api.createContest.mockResolvedValue({ contest: { slug: 'remix-cup' } });
     render(
@@ -53,7 +52,7 @@ describe('Contest editor with a saved remix', () => {
 
     // the built problem came back into the list (tab closed and reopened), with its yellow label and the assistant beside it
     expect(await screen.findByText('Lantern Row', { selector: 'span' })).toBeInTheDocument();
-    expect(api.remixSession).toHaveBeenCalledWith('s9');
+    expect(api.findRemixSession).toHaveBeenCalledWith(undefined); // from the server, not this browser's storage
     expect(await screen.findByTestId('ai-label')).toHaveTextContent('AI-made: not checked by you yet');
     expect(screen.getByTestId('contest-assistant')).toBeInTheDocument();
     expect(screen.getByTestId('assistant-warning')).toBeInTheDocument();
@@ -68,6 +67,5 @@ describe('Contest editor with a saved remix', () => {
     await waitFor(() => expect(api.createContest).toHaveBeenCalledTimes(1));
     expect(api.createContest.mock.calls[0][0].problems).toEqual([{ slug: 'lantern-row', points: 100 }]);
     await waitFor(() => expect(api.linkRemixSession).toHaveBeenCalledWith('s9', 'remix-cup'));
-    expect(localStorage.getItem('remixSession:new')).toBe(null);
   });
 });

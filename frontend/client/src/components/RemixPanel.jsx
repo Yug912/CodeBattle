@@ -72,6 +72,12 @@ export default function RemixPanel({ room, session, onSession, contestSlug }) {
     }
   }
 
+  // the old remix stays saved (and its problems stay in your challenges); it just isn't reopened on a new contest page
+  async function startOver() {
+    api.dismissRemix(session.id).catch(() => {});
+    onSession(null);
+  }
+
   async function retry() {
     try {
       onSession((await api.retryRemix(session.id)).session);
@@ -111,7 +117,7 @@ export default function RemixPanel({ room, session, onSession, contestSlug }) {
           </button>
         )}
         {session && !running && (
-          <button type="button" className="text-xs text-zinc-400 underline" onClick={() => onSession(null)}>Start a new remix</button>
+          <button type="button" className="text-xs text-zinc-400 underline" onClick={startOver}>Start a new remix</button>
         )}
       </div>
 

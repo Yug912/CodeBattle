@@ -105,7 +105,8 @@ export const api = {
   remixContests: (contests, count, picks, poolSize) => request('/contests/remix', { method: 'POST', body: { contests, count, picks, poolSize } }),
   // saved remix sessions + Contest Assistant
   createRemixSession: (contests, count, contestSlug) => request('/remix-sessions', { method: 'POST', body: { contests, count, ...(contestSlug && { contestSlug }) } }),
-  findRemixSession: (contest) => request(`/remix-sessions${contest ? `?contest=${encodeURIComponent(contest)}` : ''}`),
+  findRemixSession: (contest) => request(contest ? `/remix-sessions?contest=${encodeURIComponent(contest)}` : '/remix-sessions?unlinked=1'),
+  dismissRemix: (id) => request(`/remix-sessions/${id}/dismiss`, { method: 'POST' }),
   remixSession: (id) => request(`/remix-sessions/${id}`),
   setRemixStatement: (id, index, statement, examples) => request(`/remix-sessions/${id}/statements`, { method: 'POST', body: { index, statement, examples } }),
   addRemixContest: (id, contest) => request(`/remix-sessions/${id}/contests`, { method: 'POST', body: { contest } }),

@@ -40,26 +40,18 @@ export default function ContestEditor() {
   const [ai, setAi] = useState({}); // slug → { checks, hostCheck, source } for the host's AI-made problems
   const [unchecked, setUnchecked] = useState(null); // AI-made problems not checked yet, while asking before save
   const added = useRef(new Set()); // remixed problems already put in the list (so removing one by hand sticks)
-  const NEW_KEY = 'remixSession:new';
-
-  // the remix session: this contest's latest, or (new contest) the one started on this page before
+  // the remix session, from the server (works in any browser): this contest's latest or,
+  // on a new contest, the host's latest remix that isn't in a contest yet
   useEffect(() => {
     let off = false;
-    const load = editing
-      ? api.findRemixSession(slug).then((r) => r.session)
-      : localStorage.getItem(NEW_KEY)
-        ? api.remixSession(localStorage.getItem(NEW_KEY)).then((r) => (r.session.contestSlug ? null : r.session))
-        : Promise.resolve(null);
-    load.then((s) => !off && setSession(s)).catch(() => localStorage.removeItem(NEW_KEY));
+    api
+      .findRemixSession(editing ? slug : undefined)
+      .then((r) => !off && setSession(r.session))
+      .catch(() => {});
     return () => {
       off = true;
     };
   }, [editing, slug]);
-  useEffect(() => {
-    if (editing) return;
-    if (session) localStorage.setItem(NEW_KEY, session.id);
-    else localStorage.removeItem(NEW_KEY);
-  }, [editing, session?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // while the server works in the background, poll the session
   const working = session?.build?.status === 'running';
@@ -198,7 +190,6 @@ export default function ContestEditor() {
       if (session && !session.contestSlug) {
         // link the remix to its contest, so the assistant locks once the contest starts
         await api.linkRemixSession(session.id, contest.slug).catch(() => {});
-        localStorage.removeItem(NEW_KEY);
       }
       toast.success(editing ? 'Contest updated' : 'Contest created');
       navigate(`/contests/${contest.slug}`);
