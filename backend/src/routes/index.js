@@ -10,6 +10,7 @@ import * as matches from '../controllers/match.controller.js';
 import * as users from '../controllers/user.controller.js';
 import * as challenges from '../controllers/challenge.controller.js';
 import * as contests from '../controllers/contest.controller.js';
+import * as remixSessions from '../controllers/remixSession.controller.js';
 import * as assessments from '../controllers/assessment.controller.js';
 import { requireInternal } from '../middleware/internal.js';
 import { judgeStats } from '../judge/index.js';
@@ -49,10 +50,10 @@ router.get('/problems/:slug', optionalAuth, problems.getProblem);
 
 // Judge
 router.get('/judge/languages', judge.languages);
-router.post('/judge/run', requireAuth, judgeLimiter, validate(judge.runSchema), judge.run);
-router.post('/submissions', requireAuth, judgeLimiter, validate(judge.submitSchema), judge.submit);
+router.post('/judge/run', requireAuth, contests.blockDuringDryRun, judgeLimiter, validate(judge.runSchema), judge.run);
+router.post('/submissions', requireAuth, contests.blockDuringDryRun, judgeLimiter, validate(judge.submitSchema), judge.submit);
 router.get('/submissions/mine', requireAuth, validate(judge.mineQuerySchema, 'query'), judge.mySubmissions);
-router.post('/judge/run-samples', requireAuth, judgeLimiter, validate(judge.runSamplesSchema), judge.runSamples);
+router.post('/judge/run-samples', requireAuth, contests.blockDuringDryRun, judgeLimiter, validate(judge.runSamplesSchema), judge.runSamples);
 
 // Matches (Day 2)
 router.get('/matches/mine', requireAuth, matches.myMatches);
@@ -65,6 +66,8 @@ router.post('/challenges/import', requireAuth, importLimiter, validate(challenge
 router.post('/challenges/validate', requireAuth, judgeLimiter, validate(challenges.validateSchema), challenges.validateChallenge);
 router.post('/challenges/generate', requireAuth, judgeLimiter, validate(challenges.generateSchema), challenges.generateTests);
 router.get('/challenges/mine', requireAuth, challenges.myChallenges);
+router.get('/challenges/ai-status', requireAuth, validate(challenges.aiStatusSchema, 'query'), challenges.aiStatus);
+router.post('/challenges/:slug/host-check', requireAuth, challenges.hostCheckChallenge);
 router.post('/challenges', requireAuth, validate(challenges.challengeSchema), challenges.createChallenge);
 router.get('/challenges/:slug', requireAuth, challenges.getChallenge);
 router.put('/challenges/:slug', requireAuth, validate(challenges.challengeSchema), challenges.updateChallenge);
@@ -77,6 +80,22 @@ router.post('/contests', requireAuth, validate(contests.contestSchema), contests
 const remixLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 5, keyGenerator: (req) => req.user.id, standardHeaders: true, legacyHeaders: false });
 router.post('/contests/remix/plan', requireAuth, importLimiter, validate(contests.remixPlanSchema), contests.planContestRemix);
 router.post('/contests/remix', requireAuth, remixLimiter, validate(contests.remixSchema), contests.remixContest);
+
+// Saved remix sessions + Contest Assistant (owner-only). Every route that can start AI calls shares one per-user limit.
+const aiLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 20, keyGenerator: (req) => req.user.id, standardHeaders: true, legacyHeaders: false });
+router.post('/remix-sessions', requireAuth, importLimiter, validate(remixSessions.createSchema), remixSessions.createSession);
+router.get('/remix-sessions', requireAuth, remixSessions.findSession);
+router.get('/remix-sessions/:id', requireAuth, remixSessions.getSession);
+router.post('/remix-sessions/:id/statements', requireAuth, validate(remixSessions.statementSchema), remixSessions.setStatement);
+router.post('/remix-sessions/:id/contests', requireAuth, importLimiter, validate(remixSessions.addContestSchema), remixSessions.addContest);
+router.post('/remix-sessions/:id/link', requireAuth, validate(remixSessions.linkSchema), remixSessions.linkContest);
+router.post('/remix-sessions/:id/build', requireAuth, aiLimiter, remixSessions.build);
+router.post('/remix-sessions/:id/retry', requireAuth, aiLimiter, remixSessions.retry);
+router.post('/remix-sessions/:id/chat', requireAuth, aiLimiter, validate(remixSessions.chatSchema), remixSessions.chat);
+router.post('/remix-sessions/:id/use', requireAuth, validate(remixSessions.itemSchema), remixSessions.useItem);
+router.post('/remix-sessions/:id/keep-old', requireAuth, validate(remixSessions.itemSchema), remixSessions.keepOld);
+router.post('/remix-sessions/:id/try-another', requireAuth, aiLimiter, validate(remixSessions.itemSchema), remixSessions.tryAnother);
+router.get('/contests/dry-run/counts', requireAuth, validate(contests.dryRunCountsSchema, 'query'), contests.dryRunCounts);
 router.get('/contests/:slug', optionalAuth, contests.getContest);
 router.patch('/contests/:slug', requireAuth, validate(contests.contestUpdateSchema), contests.updateContest);
 router.delete('/contests/:slug', requireAuth, contests.deleteContest);
@@ -84,6 +103,10 @@ router.post('/contests/:slug/join', requireAuth, validate(contests.joinSchema), 
 router.get('/contests/:slug/leaderboard', optionalAuth, contests.leaderboard);
 router.post('/contests/:slug/violations', requireAuth, validate(contests.violationSchema), contests.reportViolation);
 router.get('/contests/:slug/problems/:problemSlug', optionalAuth, contests.contestProblem);
+router.get('/contests/:slug/problems/:problemSlug/dry-run', requireAuth, contests.getDryRun);
+router.post('/contests/:slug/problems/:problemSlug/dry-run/start', requireAuth, contests.startDryRun);
+router.post('/contests/:slug/problems/:problemSlug/dry-run/answer', requireAuth, validate(contests.dryRunAnswerSchema), contests.answerDryRun);
+router.post('/contests/:slug/problems/:problemSlug/dry-run/skip', requireAuth, contests.skipDryRun);
 
 // Recruiter assessments
 router.get('/assessments', requireAuth, assessments.mine);
@@ -107,5 +130,7 @@ router.get('/users/:username', users.profile);
 
 // Internal: realtime service only
 router.post('/internal/matches', requireInternal, validate(matches.recordSchema), matches.recordMatch);
+router.get('/internal/users/:id/rating', requireInternal, users.internalRating);
+router.get('/internal/problems/:slug/test-count', requireInternal, problems.internalTestCount);
 
 export default router;

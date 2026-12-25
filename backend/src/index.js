@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { runPreflight } from './judge/preflight.js';
 import { logger } from './utils/logger.js';
 import { startWeeklyScheduler } from './services/weekly.js';
+import { markInterrupted } from './services/remixSession.js';
 
 async function main() {
   await connectDB();
@@ -15,6 +16,9 @@ async function main() {
   });
   runPreflight().catch((err) => logger.error({ err }, 'judge preflight crashed')); // non-blocking
   startWeeklyScheduler(); // keeps the next Weekly Contest scheduled and releases finished ones
+  markInterrupted()
+    .then((n) => n && logger.warn({ sessions: n }, 'remix work was interrupted by a restart; hosts can retry it'))
+    .catch((err) => logger.error({ err: err.message }, 'marking interrupted remix work failed'));
 
   // Graceful shutdown (Day 5): stop accepting, let in-flight requests finish, close Mongo
   let closing = false;

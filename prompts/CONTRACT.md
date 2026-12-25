@@ -47,6 +47,7 @@ Hidden test cases are **never** sent to the client.
 | POST | `/submissions` 🔒 | `{ problemSlug, language, code, roomId? }` | `201 { submission: Submission }` (judged against ALL tests) |
 | GET  | `/submissions/mine` 🔒 | — | `200 { submissions: Submission[] }` (last 50) |
 
+`/judge/run`, `/judge/run-samples` and `/submissions` return `409` ("Dry Run in progress…") while the user has a contest Dry Run timer running.
 `/judge/run` and `/submissions` are limited to 20 per user per minute (`429`). When the judge queue is full they return `503` ("Judge is busy").
 With a `roomId`, `/submissions` returns `404` for an unknown room, `403` if you're not a player, and `400` if the battle isn't in progress or the problem is wrong.
 
@@ -58,7 +59,9 @@ With a `roomId`, `/submissions` returns `404` for an unknown room, `403` if you'
 
 ```ts
 Match = { id, roomId, problemSlug, players: { id, username }[], winnerId: string | null, reason: "solved"|"timeout"|"forfeit",
-          progress, ratingChanges: { [userId]: { before, after, delta } } | null, startedAt, endedAt }
+          progress, ratingChanges: { [userId]: { before, after, delta } } | null, startedAt, endedAt,
+          bot: { username, rating } | null, botWon: boolean, unranked: boolean }
+// CPU opponent matches: players = [the human], bot set, unranked. Result for the human: winnerId === me → win, botWon → loss, else draw
 ```
 
 ### Players (Day 4)
@@ -69,7 +72,7 @@ Match = { id, roomId, problemSlug, players: { id, username }[], winnerId: string
 
 ```ts
 Profile = { id, username, rating, wins, losses, draws, createdAt }      // never includes email
-ProfileMatch = { id, problemSlug, opponent: { id, username } | null, result: "win"|"loss"|"draw", reason, ratingDelta, ratingAfter, endedAt }
+ProfileMatch = { id, problemSlug, opponent: { id, username } | { username, rating, bot: true } | null, unranked: boolean, result: "win"|"loss"|"draw", reason, ratingDelta, ratingAfter, endedAt }
 ```
 Ratings are **Elo, K = 32**: everyone starts at 1200, a draw scores 0.5, and the floor is 100. They're applied once per match (idempotent by roomId).
 
@@ -83,8 +86,58 @@ Ratings are **Elo, K = 32**: everyone starts at 1200, a draw scores 0.5, and the
 | DELETE | `/challenges/:slug` 🔒 author | — | `204`. `409` if any contest uses it |
 | POST | `/challenges/validate` 🔒 | `{ language, code, inputs[], expected?: (string\|null)[], timeLimitMs?, memoryLimitMb? }` | `200 { results: { index, status, timeMs, output, matches: bool\|null, tooLong? }[], allOk, compileError? }` |
 | POST | `/contests/remix/plan` 🔒 | `{ contests: string[2–4], count: 2–8 }`. Contests may be LeetCode (`weekly-contest-400` or link), Codeforces (`codeforces.com/contest/2000`, `cf2000`) or CodeChef (`START150D`, `START150` = all divisions, or link). Pools and de-duplicates their questions and orders them: picks (easy→hard) first, backups after. 10 per minute | `200 { picks: { site, ref, title, difficulty, url, contest, needsStatement? }[], poolSize }`. `needsStatement` marks Codeforces questions: Codeforces blocks servers from its statement pages, so the host pastes them |
-| POST | `/contests/remix` 🔒 | `{ contests: string[2–4] (LeetCode, Codeforces or CodeChef, as for /plan), count: 2–8, picks?, poolSize? }`. `picks` is the /plan result, with `statement` added to Codeforces picks; Codeforces picks without one are skipped. Without picks the server plans itself. The AI (Adaption Labs or Claude) rewrites each one with a new name, story and stdin/stdout format, plus a C++ solution and generator; the judge builds the tests. Saved as the caller's unlisted challenges. 5 requests per 10 minutes | `201 { problems: { slug, title, difficulty, tests, slowestMs, from: { title, contest } }[], failed: { from, reason }[], poolSize }`. `from` is host-only. 400 for a bad contest or missing Claude access |
+| POST | `/contests/remix` 🔒 | `{ contests: string[2–4] (LeetCode, Codeforces or CodeChef, as for /plan), count: 2–8, picks?, poolSize? }`. `picks` is the /plan result, with `statement` and `examples?: { input, output }[≤5]` (the original's examples, pasted) added to Codeforces picks; Codeforces picks without a statement are skipped. Without picks the server plans itself. The AI (Adaption Labs or Claude) rewrites each one with a new name, story and stdin/stdout format, plus a C++ solution and generators. **Before a problem is kept, the server checks it** (see *AI-made problem checks* below); a failed check is retried once, then the question is skipped with the reason. Saved as the caller's unlisted challenges. 5 requests per 10 minutes | `201 { problems: { slug, title, difficulty, tests, slowestMs, checks: AiChecks, from: { title, contest } }[], failed: { from, reason }[], poolSize }`. `from` and `checks` are host-only. 400 for a bad contest or missing AI access |
 | POST | `/challenges/generate` 🔒 | `{ solution: {language, code}, generator: {language, code}, count (1–50), samples?: {input, output}[], timeLimitMs?, memoryLimitMb? }`. The generator gets the test number `i` on stdin and prints one input; the accepted solution's output becomes the expected output. It must pass `samples` first (else 400). Nothing is saved | `200 { tests: { n, input, output, timeMs }[], skipped: { n, reason }[], duplicates, maxTimeMs }` or `{ compileError, stage: 'generator'\|'solution', tests: [] }` |
+
+### AI-made problem checks
+
+The AI only writes text and code. Every check below is run by our server and judge, and `AiChecks` records only what they measured:
+
+1. **Original examples.** The AI converts the original problem's examples to the new input format. Its solution must print the original expected answers (from the source site, or pasted by the host for Codeforces), compared by value: brackets, commas and quotes are ignored, so LeetCode's `[1,2]` equals `1 2`. A question without examples with answers is skipped.
+2. **Brute force.** A separate AI call gets only the new statement and formats (never the solution) and writes a brute-force program. The solution and the brute force must print the same output on at least 20 different small generated inputs.
+3. **One answer.** Problems that accept several outputs are rejected: if the original's wording says so ("in any order", "print any of them", …, checked by our code before any AI call) or the AI flags it.
+4. **As before:** compiles, samples run, at least 3 hidden tests within the time limit.
+
+`AiChecks` (host-only, on `GET /challenges/:slug` as `aiChecks` and in the remix result as `checks`): `{ provider, compiles, originalExamples: { passed, total }, bruteAgreement: { inputs }, singleAnswer, samples, tests, slowestMs, timeLimitMs, dryRunInputs, attempts (1 or 2), checkedAt }`.
+
+Each AI-made problem also keeps up to 6 small inputs (input ≤ 80 characters, output ≤ 40, never a sample) with outputs from the verified solution, as Dry Run inputs. They are never sent to solvers, Dry Run uses them before small hidden tests, and they are dropped if the author replaces the reference solution.
+
+### Saved remixes and the Contest Assistant (all 🔒, owner-only: another user gets 404)
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/remix-sessions` | `{ contests: string[2–4], count: 2–8, contestSlug? }` (contests as for `/contests/remix/plan`). Pools every question and saves the session; nothing is built yet. 10 per minute | `201 { session: RemixSessionView }` |
+| GET | `/remix-sessions?contest=slug` | — | `200 { session: RemixSessionView \| null }`: the caller's latest session for that contest (without `contest`: their latest) |
+| GET | `/remix-sessions/:id` | — | `200 { session }`. Poll this while `build.status` is `running` |
+| POST | `/remix-sessions/:id/statements` | `{ index, statement (40–20000 chars), examples?: {input, output}[≤5] }`: a Codeforces question's pasted statement | `200 { session }` |
+| POST | `/remix-sessions/:id/contests` | `{ contest }`: add another contest's new questions to the pool | `200 { session }` |
+| POST | `/remix-sessions/:id/link` | `{ contestSlug }` (a contest the caller owns): once it starts, the session is locked | `200 { session }` |
+| POST | `/remix-sessions/:id/build` | — Builds the first `count` usable picks **in the background** (failures take backups) | `202 { session }`. `409` if this session is already working, or was built already |
+| POST | `/remix-sessions/:id/retry` | — Requeues work a server restart interrupted | `202 { session }` |
+| POST | `/remix-sessions/:id/chat` | `{ message (≤1000), problems: slug[≤10] }`: the editor's current problem list, in order (P1, P2, …) | `200 { reply: { text, kind: 'info'\|'no'\|'question'\|'preview'\|'error' }, session }` |
+| POST | `/remix-sessions/:id/use` | `{ index }`: [Use this] on a preview. Atomic: a second click gets `409` | `200 { add?: {slug,title,difficulty}, remove?: slug, updated?: {slug,title,difficulty}, session }` |
+| POST | `/remix-sessions/:id/keep-old` | `{ index }`: [Keep the old one] | `200 { session }` |
+| POST | `/remix-sessions/:id/try-another` | `{ index }`: [Try another] (rejects the preview, runs the same request again) | `200 { reply, session }` |
+| GET | `/challenges/ai-status?slugs=a,b` | — The caller's own AI-made problems among `slugs` (≤20) | `200 { problems: { [slug]: { title, checks: AiChecks, hostCheck: { at } \| null, source: { site, url, title, contest } \| null } } }` |
+| POST | `/challenges/:slug/host-check` | — Author only: "I've checked this" | `200 { challenge }` (with `hostCheck: { by, at }`) |
+
+Routes that can start AI calls (`build`, `retry`, `chat`, `try-another`) share a limit of 20 per user per 10 minutes.
+
+`RemixSessionView`: `{ id, contestSlug, contests: {label, site, key}[], count, pool: PoolItem[], themes: { used[], rejected[] }, chat: { role: 'host'|'assistant', text, kind, item?, at }[], build: { status: 'idle'|'running'|'interrupted', want, startedAt, finishedAt }, left: { easy|medium|hard: { total, ready, needStatement, rejected, seen } }, built: { [slug]: { title, difficulty, tests, checks, hostChecked } } }`.
+`PoolItem`: `{ index, key, site, title, difficulty, url, contest, tags?, needsStatement, state, step?, reason?, theme?, problemSlug?, replaces?, restyle?: { theme, title, description, sampleExplanation } }` with `state` one of `unused`, `queued`, `building` (`step` says which part), `offered` (a preview), `in_use`, `rejected`, `failed` (`reason`), `interrupted`. `title`/`url`/`contest` are the original question (host-only).
+
+**Contest Assistant rules.** The AI turns each message into ONE action, validated with a Zod schema: `replace` (P*n*, optional difficulty or topic), `restyle` (P*n*, new story only), `restore` (R*n*), `status`, `clarify` or `decline`. The server runs it and writes every reply:
+- Counts and availability come from the pool ("4 medium problems are left after this one"; a warning at 1). Codeforces questions still needing a statement are counted separately. The AI never sees or writes a count; a clarifying question containing digits is replaced by a fixed one.
+- A replacement is built in the background and offered as a preview; the old problem stays until [Use this]. Questions already in use, offered or rejected are never picked; rejected ones come back only on `restore`.
+- Topics use the source site's tags (only Codeforces gives them); questions without tags are reported as such, never guessed.
+- When nothing is left at a difficulty: "No. These contests had *n* medium problems and you've seen all *n*." plus options (add a contest link, another difficulty, bring back a rejected one). No new problem is invented. A problem that fails its checks gets "I couldn't build a correct version of this problem, so I won't add it."
+- Every problem gets a theme from a fixed server list of 36; a theme used or turned down in a session is never used again in it.
+- A story-only change keeps the input/output formats, constraints, samples' inputs and outputs, tests and solution identical; only the title, statement and first sample's explanation change.
+- Once the linked contest starts, every change is refused ("No. The contest has started, so its problems are locked.").
+- A server restart marks queued and building work `interrupted`, with a chat note; `retry` continues it.
+
+**Host checking.** AI-made problems (with `aiChecks`) start unchecked ("AI-made: not checked by you yet"). `host-check` records who and when. Any later change to the title, statement, formats, constraints, samples, tests, limits or reference solution (through `PUT /challenges/:slug` or a story change) clears it. Labels, checks and the source are only in author endpoints, never in problem or contest views for solvers.
+
 
 ```ts
 ChallengeInput = { title, difficulty, tags: string[] (≤5), description, inputFormat, outputFormat, constraints,
@@ -101,13 +154,18 @@ ProblemSummary (updated) = { id, slug, title, difficulty, tags, official: boolea
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
 | GET | `/contests?status=running\|upcoming\|ended\|mine` | token optional | `200 { contests: ContestSummary[] }` (public only, except `mine`) |
-| POST | `/contests` 🔒 | `{ title, description?, startsAt (ISO), durationMinutes (10–20160), visibility: "public"\|"private", problems: { slug, points (1–1000) }[] (1–10) }` | `201 { contest: ContestSummary & { joinCode } }` |
-| GET | `/contests/:slug` | token optional | `200 { contest: ContestSummary & { description, problems: ContestProblem[] \| null, totalPoints, joinCode? (owner), serverNow } }` |
-| PATCH | `/contests/:slug` 🔒 owner | any create field | upcoming: anything · running: title/description/extend only (`409` otherwise) · ended: `409` |
+| POST | `/contests` 🔒 | `{ title, description?, startsAt (ISO), durationMinutes (10–20160), visibility: "public"\|"private", problems: { slug, points (1–1000) }[] (1–10), proctored?, maxWarnings?, dryRun?: DryRunSettings, dryRunInputs?: { slug, input (≤ 80 chars), output? (≤ 40) }[] (≤ 60) }` | `201 { contest: ContestSummary & { joinCode } }`. `400` with a clear message if Dry Run is on and a problem has too few inputs |
+| GET | `/contests/:slug` | token optional | `200 { contest: ContestSummary & { description, problems: ContestProblem[] \| null, totalPoints, joinCode? (owner), dryRun: DryRunSettings, dryRunInputs? (owner only), serverNow } }` |
+| PATCH | `/contests/:slug` 🔒 owner | any create field | upcoming: anything · running: title/description/extend only (`409` otherwise, incl. any Dry Run field) · ended: `409` |
 | DELETE | `/contests/:slug` 🔒 owner | — | `204` (only before it starts, if it has participants) |
 | POST | `/contests/:slug/join` 🔒 | `{ code? }` | `200 { joined: true }`. Private needs the code (case-insensitive). The owner can't join. Not after the end |
-| GET | `/contests/:slug/leaderboard` | token optional | `200 { status, problems: { slug, points }[], rows: { rank, user, score, solved, timeMs, problems?: { [slug]: { score, attempts, solved } } }[] }` |
-| GET | `/contests/:slug/problems/:problemSlug` | token optional | `200 { problem: Problem, points, my: { score, attempts, solved } \| null }` |
+| GET | `/contests/:slug/leaderboard` | token optional | `200 { status, problems: { slug, points }[], rows: { rank, user, score, solved, timeMs, problems?: { [slug]: { score, attempts, solved, dryRun?: { state: "partial"\|"full", pct } } } }[] }` |
+| GET | `/contests/:slug/problems/:problemSlug` | token optional | `200 { problem: Problem, points, my: { score, attempts, solved, dryRun? } \| null, dryRun: DryRunSettings }` |
+| GET | `/contests/dry-run/counts?slugs=a,b` 🔒 | — | `200 { counts: { [slug]: { smallHidden, needsOutput } }, limits: { input: 80, output: 40 } }` (contest editor) |
+| GET | `/contests/:slug/problems/:problemSlug/dry-run` 🔒 | — | `200 { settings: DryRunSettings, unlocked, attempt: DryRunAttempt \| null, serverNow }` (`400` if the contest has no Dry Run) |
+| POST | `/contests/:slug/problems/:problemSlug/dry-run/start` 🔒 participant | — | `201 { attempt, serverNow }` (or `200` with the same attempt if already started). Needs an AC submission; not the host; running contest only |
+| POST | `/contests/:slug/problems/:problemSlug/dry-run/answer` 🔒 participant | `{ slot: 0\|1, answer }` | `200 { correct, retry, attempt, serverNow }`. `409` after the deadline, or if that input is already answered (double clicks never score twice) |
+| POST | `/contests/:slug/problems/:problemSlug/dry-run/skip` 🔒 participant | — | `200 { attempt, serverNow }` (keeps what was earned) |
 | POST | `/contests/:slug/violations` 🔒 participant | `{ type: "fullscreen_exit"\|"tab_hidden"\|"window_blur"\|"left_page"\|"page_unload"\|"copy_paste" }` | `200 { warnings, maxWarnings, disqualified, counted, ignored? }` (proctored contests only, else 400) |
 
 ```ts
@@ -115,8 +173,19 @@ ContestSummary = { slug, title, owner: { id, username }, startsAt, endsAt, statu
                    proctored: boolean, maxWarnings: number, problemCount, participantCount, joined, isOwner }
 // GET /contests/:slug also returns me: { warnings, disqualified } | null for participants
 // leaderboard rows add: disqualified (rank null, sorted last), and for the host only: warnings, events[]
-ContestProblem = { index, slug, title, difficulty, points, my: { score, attempts, solved } | null }
+ContestProblem = { index, slug, title, difficulty, points, my: { score, attempts, solved, dryRun?: { state, pct } } | null }
+DryRunSettings = { enabled: boolean (default false), codeShare: 50–90 (default 70), timerSec: 30–600 (default 90),
+                   wrongRule: "one_attempt" | "retry" }   // locked once the contest starts
+DryRunAttempt = { status: "running"|"finished", finishReason: "answered"|"skipped"|"expired"|null, startedAt, deadline, earnedPct, totalPct,
+                  wrongRule, slots: { input, state: "pending"|"correct"|"wrong"|"retry"|"retry_correct"|"retry_wrong", answer, retryInput, retryAnswer }[2] }
+// expected outputs are never sent during the contest (after it ends: slots[].expected)
 ```
+**Dry Run (contests only):** with `dryRun.enabled`, a submission scores `points × codeShare/100 × passed/total`. After an AC, the participant may start the
+Dry Run once per problem (unique index): the server picks 2 inputs (the host's first, then small hidden tests: input ≤ 80 chars, output ≤ 40, never a public
+sample) and sets `deadline = min(now + timerSec, endsAt)`. Each correct answer (compared like the judge: line endings and trailing spaces ignored) adds
+`(100 − codeShare) / 2` % of the points; with `retry`, a wrong answer reveals a new input worth half of that. Expected outputs are worked out on the server
+(official problems: the seed `solve()` in a worker with a 5 s limit; challenges: the reference solution in the judge; otherwise the host types them).
+Each problem needs 2 inputs (4 with `retry`). Leaderboard and `my` include the Dry Run points; a correct answer counts as a score improvement for tie-breaks.
 **Proctoring (Day 6):** `proctored` (default **true** for new contests) and `maxWarnings` (1–10, default 3) are set on create and editable until the start.
 While running, a participant's browser reports violations. `copy_paste` is logged but **not counted**. Counted events within 2 s of the previous one are merged.
 At `maxWarnings` the participant is **disqualified**: `POST /submissions` and `/join` return 403, and they're ranked last as DQ. Counting uses atomic updates (safe when reports arrive together).
@@ -154,7 +223,7 @@ Every client→server event takes an optional ack callback `(res) => …` where 
 | Event | Payload | Ack data |
 |---|---|---|
 | `lobby:join` | — | `{ online: OnlineUser[], currentRoomId: string \| null }` |
-| `queue:join` | `{ difficulty?: "easy"\|"medium"\|"hard" }` | `{ position }` |
+| `queue:join` | `{ difficulty?: "easy"\|"medium"\|"hard" }` | `{ position, rating, min, max }` when queued, `{ matched: true, roomId }` when matched at once, `{ queued: false }` if the player left, disconnected or entered a room while their rating was looked up. The rating comes from the API, never the client. A second join while the lookup runs shares it (latest difficulty wins) |
 | `queue:leave` | — | `{}` |
 | `room:create` | `{ difficulty? }` | `{ room: RoomState }` |
 | `room:join` | `{ roomId }` | `{ room: RoomState }` (case-insensitive; an existing player can rejoin in any status) |
@@ -168,7 +237,8 @@ Every client→server event takes an optional ack callback `(res) => …` where 
 | Event | Payload |
 |---|---|
 | `lobby:online` | `{ online: OnlineUser[] }` (broadcast whenever someone connects or disconnects) |
-| `match:found` | `{ roomId }` (both queued players get it, then they call `room:join`) |
+| `match:found` | `{ roomId, bot?: true }` (both queued players get it, then they call `room:join`). **CPU opponent:** after `BOT_WAIT_SEC` (default 30) with no human match, the player gets a room with a bot (`bot: true`) rated within ±50. Human matches always come first. The bot is ready at once and simulates submissions through `battle:progress` (solve time at 1200: easy ~6, medium ~10, hard ~14 min; ~15% faster per +200 rating, ±35%; `BOT_SPEED` divides it). If the human leaves a waiting room, the room is deleted |
+| `queue:status` | `{ rating, min, max, botWaitSec: number \| null }`: the player's current search range, sent on join and whenever it widens (±100, then +50 every 5 s). Two players match only if their gap fits **both** ranges; the closest rating wins, then the longest wait. The queue is re-checked every second |
 | `room:state` | `RoomState` (sent to the room on every change) |
 | `room:chat` | `{ from: string, text, at: number }` |
 | `room:countdown` | `{ seconds }` (when both players are ready: 3, 2, 1. Cancelled if someone unreadies or disconnects) |
@@ -177,14 +247,15 @@ Every client→server event takes an optional ack callback `(res) => …` where 
 | `battle:progress` | `{ userId, passed, total, verdict, attempts }` (sent to both players; the client filters to the opponent) |
 | `battle:end` | `{ roomId, winnerId: string \| null, reason: "solved"\|"timeout"\|"forfeit", progress }` |
 | `contest:update` | `{ slug, at }` (Day 6, to watchers of a contest at most every 500 ms, after a judged contest submission; refetch the leaderboard) |
-| `battle:rated` | `{ roomId, matchId, ratingChanges: { [userId]: { before, after, delta } } }` (Day 4, a moment after `battle:end`, once the API has recorded the match) |
+| `battle:rated` | `{ roomId, matchId, ratingChanges: { [userId]: { before, after, delta } }, unranked?: true }` (Day 4, a moment after `battle:end`, once the API has recorded the match). CPU matches: `ratingChanges: {}`, `unranked: true` |
 
 ```ts
 OnlineUser = { userId, username }
 RoomState = {
   id, status: "waiting" | "countdown" | "in_progress" | "finished",
   difficulty, hostId,
-  players: { userId, username, ready: boolean, connected: boolean, disconnectDeadline?: number }[],  // max 2
+  players: { userId, username, ready: boolean, connected: boolean, disconnectDeadline?: number, isBot?: true, rating?: number }[],  // max 2; isBot + rating only for the CPU opponent
+  unranked: boolean,   // true with a CPU opponent: no Elo or W/L/D change
   problemSlug?: string, startedAt?: number, durationSec?: number,
   progress?: { [userId]: { passed, total, verdict, attempts } },
   winnerId?: string | null, endReason?: "solved" | "timeout" | "forfeit",
@@ -204,7 +275,9 @@ A player who disconnects gets a **10 s** grace period in the waiting room and **
 | realtime → API | `GET /api/problems/random?difficulty=&excludeSolvedBy=` | pick the battle problem (public endpoint) |
 | API → realtime | `GET /internal/rooms/:id` → `{ ok, room: RoomState }` | check a battle submission |
 | API → realtime | `POST /internal/submission` `{ roomId, userId, verdict, passed, total }` | push the judged result into the battle |
-| realtime → API | `POST /api/internal/matches` `{ roomId, problemSlug, players, winnerId, reason, startedAt, endedAt, progress }` → `{ match }` | record the finished match and apply Elo + W/L/D once (idempotent per roomId). Realtime then emits `battle:rated` |
+| realtime → API | `GET /api/internal/users/:id/rating` → `{ rating }` (400 bad id, 404 unknown user) | fair matchmaking: the player's current rating when they join the queue. Realtime uses 1200 if the API is down or slow (2 s) |
+| realtime → API | `GET /api/internal/problems/:slug/test-count` → `{ total }` (samples + hidden; never the tests) | the CPU opponent's progress (e.g. 8/13) |
+| realtime → API | `POST /api/internal/matches` `{ roomId, problemSlug, players, winnerId, reason, startedAt, endedAt, progress, bot?: { username, rating }, botWon?: boolean }` → `{ match }` | record the finished match and apply Elo + W/L/D once (idempotent per roomId). Realtime then emits `battle:rated`. With `bot`: `players` is just the human, `winnerId` is the human or null, `botWon` says the bot won; never rated |
 
 | API → realtime | `POST /internal/contest-update` `{ slug }` | Day 6: a contest submission was judged, so throttled `contest:update` to watchers |
 
