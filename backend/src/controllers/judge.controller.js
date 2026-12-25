@@ -106,6 +106,8 @@ export async function submit(req, res) {
     if (status === 'ended') throw badRequest('The contest has ended. You can still practise this problem without a contest.');
     if (!contest.hasJoined(req.user.id)) throw forbidden('Join the contest to submit');
     if (contest.isDisqualified(req.user.id)) throw forbidden('You were removed from this contest after too many proctoring warnings');
+    // Dry Run contests: code earns codeShare % of the points; the rest comes from the Dry Run
+    if (contest.dryRun?.enabled) contestProblem = { points: (contestProblem.points * contest.dryRun.codeShare) / 100 };
   }
 
   // Assessments: only while the candidate's personal timer is running

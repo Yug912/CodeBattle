@@ -14,6 +14,12 @@ import { applyViolation, VIOLATIONS } from '../services/proctoring.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/HttpError.js';
 import { parseContestRef, ImportError } from '../services/importer.js';
 import { planRemix, remixContests, RemixError } from '../services/remix.js';
+import { Submission } from '../models/Submission.js';
+import { DryRunAttempt } from '../models/DryRunAttempt.js';
+import {
+  DRY_RUN_DEFAULTS, SMALL_INPUT, SMALL_OUTPUT, DryRunError, assertEnoughInputs, attemptView, inputsNeeded,
+  outputsMatch, pickInputs, poolInfo, resolveHostInputs, shareFor,
+} from '../services/dryRun.js';
 
 const MIN_DURATION = 10 * 60_000;
 const MAX_DURATION = 14 * 24 * 3600_000;
@@ -23,6 +29,24 @@ const problemsSchema = z
   .min(1, 'Pick at least one problem')
   .max(10, 'At most 10 problems')
   .refine((ps) => new Set(ps.map((p) => p.slug)).size === ps.length, 'A problem is listed twice');
+
+// Dry Run (contests only): settings are locked once the contest starts
+const dryRunSchema = z.object({
+  enabled: z.boolean().default(false),
+  codeShare: z.coerce.number().int().min(50, 'Code share is 50–90%').max(90, 'Code share is 50–90%').default(70),
+  timerSec: z.coerce.number().int().min(30, 'Timer is 30–600 seconds').max(600, 'Timer is 30–600 seconds').default(90),
+  wrongRule: z.enum(['one_attempt', 'retry']).default('one_attempt'),
+});
+const trimEnd = (s) => s.replace(/\s+$/, '');
+const dryRunInputsSchema = z
+  .array(
+    z.object({
+      slug: z.string().min(1),
+      input: z.string().transform(trimEnd).pipe(z.string().min(1, 'An input is empty').max(SMALL_INPUT, `Inputs are at most ${SMALL_INPUT} characters`)),
+      output: z.string().transform(trimEnd).pipe(z.string().max(SMALL_OUTPUT, `Outputs are at most ${SMALL_OUTPUT} characters`)).optional(),
+    }),
+  )
+  .max(60, 'At most 60 Dry Run inputs');
 
 export const contestSchema = z
   .object({
@@ -34,6 +58,8 @@ export const contestSchema = z
     problems: problemsSchema,
     proctored: z.boolean().default(true),
     maxWarnings: z.coerce.number().int().min(1).max(10).default(3),
+    dryRun: dryRunSchema.optional(),
+    dryRunInputs: dryRunInputsSchema.default([]),
   })
   .refine((c) => c.startsAt.getTime() > Date.now() - 2 * 60_000, { message: 'Start time is in the past', path: ['startsAt'] });
 
@@ -46,7 +72,13 @@ export const contestUpdateSchema = z.object({
   problems: problemsSchema.optional(),
   proctored: z.boolean().optional(),
   maxWarnings: z.coerce.number().int().min(1).max(10).optional(),
+  dryRun: dryRunSchema.optional(),
+  dryRunInputs: dryRunInputsSchema.optional(),
 });
+export const dryRunCountsSchema = z.object({
+  slugs: z.string().max(2000).transform((s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 10)),
+});
+export const dryRunAnswerSchema = z.object({ slot: z.coerce.number().int().min(0).max(1), answer: z.string().max(2000) });
 
 // Proctoring (Day 6): shared rules live in services/proctoring.js
 export const violationSchema = z.object({ type: z.enum(VIOLATIONS) });
@@ -55,6 +87,27 @@ export const listSchema = z.object({ status: z.enum(['running', 'upcoming', 'end
 export const joinSchema = z.object({ code: z.string().max(32).optional() });
 
 const newJoinCode = () => randomBytes(4).toString('hex').toUpperCase();
+
+/** A contest's Dry Run settings with defaults (older contests have none) */
+export const dryRunOf = (c) => ({ ...DRY_RUN_DEFAULTS, ...(c.dryRun?.toObject?.() ?? c.dryRun ?? {}) });
+
+/**
+ * Checks and prepares the host's Dry Run inputs: only for problems in the contest, expected outputs worked out on the
+ * server, and enough inputs per problem. When Dry Run is off, the inputs are kept as typed (nothing to check).
+ */
+async function prepareDryRun(problems, dryRun, hostInputs) {
+  const slugs = new Set(problems.map((p) => p.slug));
+  const mine = hostInputs.filter((h) => slugs.has(h.slug));
+  if (!dryRun.enabled) return mine;
+  try {
+    const resolved = await resolveHostInputs(mine);
+    await assertEnoughInputs(problems, resolved, dryRun.wrongRule);
+    return resolved;
+  } catch (e) {
+    if (e instanceof DryRunError) throw badRequest(e.message);
+    throw e;
+  }
+}
 
 /** Owner may use public problems and their own (incl. unlisted) challenges. */
 async function checkProblems(problems, userId) {
@@ -97,6 +150,8 @@ function summary(c, userId) {
 export async function createContest(req, res) {
   const b = req.valid.body;
   await checkProblems(b.problems, req.user.id);
+  const dryRun = { ...DRY_RUN_DEFAULTS, ...b.dryRun };
+  const dryRunInputs = await prepareDryRun(b.problems, dryRun, b.dryRunInputs);
   const contest = await Contest.create({
     slug: makeSlug(b.title),
     title: b.title,
@@ -109,6 +164,8 @@ export async function createContest(req, res) {
     problems: b.problems,
     proctored: b.proctored,
     maxWarnings: b.maxWarnings,
+    dryRun,
+    dryRunInputs,
   });
   const c = await load(contest.slug, { withCode: true });
   res.status(201).json({ contest: { ...summary(c, req.user.id), joinCode: c.joinCode ?? null } });
@@ -162,6 +219,11 @@ export async function getContest(req, res) {
       problems, // null until revealed
       totalPoints: c.problems.reduce((n, p) => n + p.points, 0),
       joinCode: c.isOwner(uid) ? c.joinCode ?? null : undefined,
+      dryRun: dryRunOf(c),
+      // the host's own Dry Run inputs: only ever sent to the host
+      dryRunInputs: c.isOwner(uid)
+        ? ((await Contest.findById(c._id).select('+dryRunInputs')).dryRunInputs ?? []).map(({ slug, input, output }) => ({ slug, input, output }))
+        : undefined,
       me: c.hasJoined(uid)
         ? (({ warnings = 0, disqualified = false }) => ({ warnings, disqualified }))(c.participant(uid))
         : null,
@@ -179,6 +241,7 @@ export async function updateContest(req, res) {
 
   if (status === 'running') {
     // Mid-contest: only wording changes and extending the end time are fair
+    if (b.dryRun || b.dryRunInputs) throw conflict('Dry Run settings are locked once the contest starts');
     if (b.problems || b.startsAt || b.visibility || b.proctored !== undefined || b.maxWarnings !== undefined) {
       throw conflict('The contest is running. Only the title, description and end time can change.');
     }
@@ -199,6 +262,12 @@ export async function updateContest(req, res) {
     c.endsAt = new Date(startsAt.getTime() + duration);
     if (b.proctored !== undefined) c.proctored = b.proctored;
     if (b.maxWarnings !== undefined) c.maxWarnings = b.maxWarnings;
+    if (b.problems || b.dryRun || b.dryRunInputs) {
+      const dryRun = { ...dryRunOf(c), ...b.dryRun };
+      const current = (await Contest.findById(c._id).select('+dryRunInputs')).dryRunInputs ?? [];
+      c.dryRunInputs = await prepareDryRun(c.problems, dryRun, b.dryRunInputs ?? current.map((h) => h.toObject?.() ?? h));
+      c.dryRun = dryRun;
+    }
     if (b.visibility && b.visibility !== c.visibility) {
       c.visibility = b.visibility;
       c.joinCode = b.visibility === 'private' ? newJoinCode() : undefined;
@@ -299,11 +368,152 @@ export async function contestProblem(req, res) {
   const problem = await Problem.findOne({ slug: entry.slug }).populate('author', 'username');
   if (!problem) throw notFound('This problem was deleted');
   const mine = uid && c.hasJoined(uid) ? (await myScores(c, uid))[entry.slug] ?? null : null;
-  res.json({ problem: problem.toPublic(), points: entry.points, my: mine });
+  res.json({ problem: problem.toPublic(), points: entry.points, my: mine, dryRun: dryRunOf(c) });
+}
+
+// ---------------------------------------------------------------- Dry Run
+/** GET /contests/dry-run/counts?slugs=a,b: small hidden tests per problem (for the contest editor) */
+export async function dryRunCounts(req, res) {
+  const info = await poolInfo(req.valid.query.slugs);
+  res.json({ counts: info, limits: { input: SMALL_INPUT, output: SMALL_OUTPUT } });
+}
+
+/** The contest, problem entry and whether this user may take part in its Dry Run right now */
+async function dryRunContext(req, { forStart = false } = {}) {
+  const uid = req.user.id;
+  const c = await load(req.params.slug);
+  const entry = c.problems.find((p) => p.slug === req.params.problemSlug);
+  if (!entry) throw notFound('Problem not in this contest');
+  const settings = dryRunOf(c);
+  if (!settings.enabled) throw badRequest('This contest has no Dry Run');
+  if (forStart) {
+    if (c.isOwner(uid)) throw forbidden('The host cannot take part');
+    if (c.status() !== 'running') throw badRequest(c.status() === 'upcoming' ? 'The contest has not started yet' : 'The contest has ended');
+    if (!c.hasJoined(uid)) throw forbidden('Join the contest first');
+    if (c.isDisqualified(uid)) throw forbidden('You were removed from this contest after too many proctoring warnings');
+  }
+  return { c, entry, settings, uid };
+}
+
+const hasPassedAll = (c, uid, problemSlug) =>
+  Submission.exists({ contestSlug: c.slug, user: uid, problemSlug, verdict: 'AC', createdAt: { $gte: c.startsAt, $lte: c.endsAt } });
+
+const view = (c, a) => attemptView(a, { revealExpected: c.status() === 'ended' });
+
+/** GET /contests/:slug/problems/:problemSlug/dry-run: settings, whether it is unlocked, and the attempt (no answers) */
+export async function getDryRun(req, res) {
+  const { c, settings, uid } = await dryRunContext(req);
+  const attempt = await DryRunAttempt.findOne({ contestSlug: c.slug, user: uid, problemSlug: req.params.problemSlug });
+  res.json({
+    settings,
+    unlocked: !!(await hasPassedAll(c, uid, req.params.problemSlug)),
+    attempt: view(c, attempt),
+    serverNow: Date.now(),
+  });
+}
+
+/** POST .../dry-run/start: picks the inputs and starts the timer on the server. Calling it again returns the same attempt. */
+export async function startDryRun(req, res) {
+  const { c, settings, uid } = await dryRunContext(req, { forStart: true });
+  const problemSlug = req.params.problemSlug;
+  const key = { contestSlug: c.slug, user: uid, problemSlug };
+  const existing = await DryRunAttempt.findOne(key);
+  if (existing) return res.json({ attempt: view(c, existing), serverNow: Date.now() });
+  if (!(await hasPassedAll(c, uid, problemSlug))) throw badRequest('Pass all the tests first to unlock the Dry Run');
+
+  const problem = await Problem.findOne({ slug: problemSlug }).select('+hiddenTests +dryRunPool samples');
+  if (!problem) throw notFound('This problem was deleted');
+  const hostInputs = ((await Contest.findById(c._id).select('+dryRunInputs')).dryRunInputs ?? []).filter((h) => h.slug === problemSlug);
+  const picked = pickInputs({ hostInputs, problem, count: inputsNeeded(settings.wrongRule) });
+  if (picked.length < 2) throw conflict('This problem has no Dry Run inputs. Ask the host.');
+  const now = Date.now();
+  try {
+    const attempt = await DryRunAttempt.create({
+      ...key,
+      codeShare: settings.codeShare,
+      wrongRule: settings.wrongRule,
+      startedAt: new Date(now),
+      deadline: new Date(Math.min(now + settings.timerSec * 1000, c.endsAt.getTime())),
+      slots: [0, 1].map((i) => ({
+        input: picked[i].input,
+        expected: picked[i].expected,
+        retryInput: settings.wrongRule === 'retry' ? picked[2 + i]?.input : undefined,
+        retryExpected: settings.wrongRule === 'retry' ? picked[2 + i]?.expected : undefined,
+      })),
+    });
+    res.status(201).json({ attempt: view(c, attempt), serverNow: Date.now() });
+  } catch (e) {
+    if (e.code !== 11000) throw e;
+    // a second tab started it at the same moment: everyone gets the same attempt
+    res.json({ attempt: view(c, await DryRunAttempt.findOne(key)), serverNow: Date.now() });
+  }
+}
+
+const DONE = new Set(['correct', 'wrong', 'retry_correct', 'retry_wrong']);
+
+/** POST .../dry-run/answer { slot, answer }: checked on the server; each answer is recorded once (atomic update) */
+export async function answerDryRun(req, res) {
+  const { c, uid } = await dryRunContext(req, { forStart: true });
+  const { slot, answer } = req.valid.body;
+  const key = { contestSlug: c.slug, user: uid, problemSlug: req.params.problemSlug };
+  const attempt = await DryRunAttempt.findOne(key);
+  if (!attempt) throw notFound('Start the Dry Run first');
+  const now = new Date();
+  if (!attempt.isRunning(now.getTime())) throw conflict(attempt.finishedAt ? 'This Dry Run is finished' : 'Time is up');
+  const s = attempt.slots[slot];
+  let next;
+  let gain = 0;
+  let correct;
+  const set = {};
+  if (s.state === 'pending') {
+    correct = outputsMatch(answer, s.expected);
+    next = correct ? 'correct' : attempt.wrongRule === 'retry' && s.retryInput ? 'retry' : 'wrong';
+    if (correct) gain = shareFor(attempt.codeShare, false);
+    set[`slots.${slot}.answer`] = answer;
+  } else if (s.state === 'retry') {
+    correct = outputsMatch(answer, s.retryExpected);
+    next = correct ? 'retry_correct' : 'retry_wrong';
+    if (correct) gain = shareFor(attempt.codeShare, true);
+    set[`slots.${slot}.retryAnswer`] = answer;
+  } else {
+    throw conflict('That input is already answered');
+  }
+  Object.assign(set, { [`slots.${slot}.state`]: next, [`slots.${slot}.answeredAt`]: now }, gain && { lastCorrectAt: now });
+  // the state filter makes a double click (or a second tab) a no-op: points can never be given twice
+  const updated = await DryRunAttempt.findOneAndUpdate(
+    { _id: attempt._id, [`slots.${slot}.state`]: s.state, finishedAt: null, deadline: { $gt: now } },
+    { $set: set, $inc: { earnedPct: gain } },
+    { new: true },
+  );
+  if (!updated) throw conflict('That answer was already recorded');
+  let final = updated;
+  if (updated.slots.every((x) => DONE.has(x.state))) {
+    final = (await DryRunAttempt.findOneAndUpdate({ _id: updated._id, finishedAt: null }, { $set: { finishedAt: now, finishReason: 'answered' } }, { new: true })) ?? updated;
+  }
+  if (gain) notifyContestUpdate(c.slug);
+  res.json({ correct, retry: next === 'retry', attempt: view(c, final), serverNow: Date.now() });
+}
+
+/** POST .../dry-run/skip: stop now and keep what was earned */
+export async function skipDryRun(req, res) {
+  const { c, uid } = await dryRunContext(req, { forStart: true });
+  const key = { contestSlug: c.slug, user: uid, problemSlug: req.params.problemSlug };
+  const now = new Date();
+  await DryRunAttempt.updateOne({ ...key, finishedAt: null, deadline: { $gt: now } }, { $set: { finishedAt: now, finishReason: 'skipped' } });
+  const attempt = await DryRunAttempt.findOne(key);
+  if (!attempt) throw notFound('Start the Dry Run first');
+  res.json({ attempt: view(c, attempt), serverNow: Date.now() });
+}
+
+/** Middleware: while a user's Dry Run timer runs, Run and Submit are locked for them (everywhere) */
+export async function blockDuringDryRun(req, res, next) {
+  const running = await DryRunAttempt.exists({ user: req.user.id, finishedAt: null, deadline: { $gt: new Date() } });
+  if (running) throw conflict('Dry Run in progress: Run and Submit are locked until you finish it or the timer ends');
+  next();
 }
 
 // ---------------------------------------------------------------- remix LeetCode contests
-const contestList = z
+export const contestList = z
   .array(z.string().trim().min(1).max(200))
   .min(2, 'Give at least 2 contests')
   .max(4, 'At most 4 contests')
@@ -331,6 +541,8 @@ const pick = z.discriminatedUnion('site', [
     site: z.literal('codeforces'),
     ref: z.object({ contestId: z.coerce.number().int().positive().max(99999), index: z.string().regex(/^[A-Z][0-9]?$/) }),
     statement: z.string().max(20_000).optional(),
+    // the original's examples, pasted by the host: their answers are what the AI's solution is checked against
+    examples: z.array(z.object({ input: z.string().max(5000), output: z.string().max(5000) })).max(5).optional(),
   }),
 ]).and(
   z.object({

@@ -16,6 +16,16 @@ const contestSchema = new mongoose.Schema(
     // Proctoring (Day 6): fullscreen required, copy/paste blocked, removal after maxWarnings
     proctored: { type: Boolean, default: false },
     maxWarnings: { type: Number, default: 3, min: 1, max: 10 },
+    // Dry Run (contests only): passing all tests gives codeShare % of the points; the rest comes from working out the
+    // output of 2 small inputs by hand. Locked once the contest starts.
+    dryRun: {
+      enabled: { type: Boolean, default: false },
+      codeShare: { type: Number, default: 70, min: 50, max: 90 },
+      timerSec: { type: Number, default: 90, min: 30, max: 600 },
+      wrongRule: { type: String, enum: ['one_attempt', 'retry'], default: 'one_attempt' },
+    },
+    // the host's own small inputs, with server-computed expected outputs. Never sent to participants.
+    dryRunInputs: { type: [{ slug: String, input: String, output: String, _id: false }], default: [], select: false },
     participants: [
       {
         user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

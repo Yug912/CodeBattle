@@ -5,8 +5,37 @@
  *  - total = sum over problems
  *  - ties: whoever reached their total first (time of the last score improvement, from contest start) ranks higher
  * Only submissions made between startsAt and endsAt count.
+ *
+ * Dry Run contests: a submission scores points × codeShare × passed / total (set when it was judged), and each correct
+ * Dry Run answer adds its share of the points. A correct answer is a score improvement for tie-breaks.
  */
 import { Submission } from '../models/Submission.js';
+import { DryRunAttempt } from '../models/DryRunAttempt.js';
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+/** Dry Run attempts by user and problem (empty when the contest has no Dry Run, so old scores are unchanged) */
+async function dryRunAttempts(contest, userId) {
+  if (!contest.dryRun?.enabled) return new Map();
+  const list = await DryRunAttempt.find({ contestSlug: contest.slug, ...(userId && { user: userId }) })
+    .select('user problemSlug codeShare earnedPct lastCorrectAt finishReason')
+    .lean();
+  return new Map(list.map((a) => [`${a.user}:${a.problemSlug}`, a]));
+}
+
+/** Adds a Dry Run attempt to a problem cell: points earned, and a partial (yellow) or full (green) mark */
+function applyDryRun(cell, attempt, points, startMs, contestShare) {
+  if (!cell.solved) return;
+  const codeShare = attempt?.codeShare ?? contestShare;
+  if (attempt?.earnedPct > 0) {
+    cell.score = round2(cell.score + (points * attempt.earnedPct) / 100);
+    if (attempt.lastCorrectAt) cell.bestAtMs = Math.max(cell.bestAtMs ?? 0, new Date(attempt.lastCorrectAt).getTime() - startMs);
+  }
+  cell.dryRun = {
+    state: attempt?.finishReason === 'answered' ? 'full' : 'partial',
+    pct: round2(codeShare + (attempt?.earnedPct ?? 0)),
+  };
+}
 
 export async function computeLeaderboard(contest) {
   const subs = await Submission.find({
@@ -35,6 +64,14 @@ export async function computeLeaderboard(contest) {
       cell.bestAtMs = s.createdAt.getTime() - start;
     }
     if (s.verdict === 'AC') cell.solved = true;
+  }
+
+  if (contest.dryRun?.enabled) {
+    const attempts = await dryRunAttempts(contest);
+    const points = Object.fromEntries(contest.problems.map((p) => [p.slug, p.points]));
+    for (const row of rows.values()) {
+      for (const [slug, cell] of Object.entries(row.problems)) applyDryRun(cell, attempts.get(`${row.userId}:${slug}`), points[slug] ?? 0, start, contest.dryRun.codeShare);
+    }
   }
 
   for (const row of rows.values()) {
@@ -79,6 +116,13 @@ export async function myScores(contest, userId) {
     c.attempts += 1;
     c.score = Math.max(c.score, s.score ?? 0);
     if (s.verdict === 'AC') c.solved = true;
+  }
+  if (contest.dryRun?.enabled) {
+    const attempts = await dryRunAttempts(contest, userId);
+    for (const p of contest.problems) {
+      if (out[p.slug]) applyDryRun(out[p.slug], attempts.get(`${userId}:${p.slug}`), p.points, contest.startsAt.getTime(), contest.dryRun.codeShare);
+      delete out[p.slug]?.bestAtMs;
+    }
   }
   return out;
 }
