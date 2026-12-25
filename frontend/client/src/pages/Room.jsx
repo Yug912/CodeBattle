@@ -9,6 +9,7 @@ import Workspace from '../components/Workspace';
 import Chat from '../components/Chat';
 import BattleHeader from '../components/BattleHeader';
 import ResultModal from '../components/ResultModal';
+import BotBadge from '../components/BotBadge';
 import Spinner from '../components/Spinner';
 import DifficultyBadge from '../components/DifficultyBadge';
 import { play } from '../lib/sound';
@@ -200,6 +201,7 @@ export default function Room() {
           meId={user.id}
           players={room.players}
           ratingChanges={ratingChanges}
+          unranked={!!room.unranked}
           onClose={() => setShowResult(false)}
           onLobby={() => navigate('/')}
         />
@@ -233,9 +235,9 @@ export default function Room() {
                 <div key={p.userId} className={`card flex flex-col items-center text-center transition ${p.ready ? 'border-emerald-500/50 bg-emerald-500/[0.04]' : ''}`}>
                   <Avatar name={p.username} size="lg" online={p.connected} />
                   <div className="mt-3 font-semibold">
-                    {p.username} {p.userId === user.id && <span className="text-zinc-500">(you)</span>}
+                    {p.username} {p.isBot && <BotBadge />} {p.userId === user.id && <span className="text-zinc-500">(you)</span>}
                   </div>
-                  <div className="mt-1 text-xs text-zinc-500">{p.userId === room.hostId ? 'Host' : 'Challenger'}</div>
+                  <div className="mt-1 text-xs text-zinc-500">{p.isBot ? `CPU opponent · rated ${p.rating}` : p.userId === room.hostId ? 'Host' : 'Challenger'}</div>
                   <div className={`mt-3 text-sm font-medium ${!p.connected ? 'text-amber-400' : p.ready ? 'text-emerald-400' : 'text-zinc-400'}`}>
                     {!p.connected ? 'Disconnected…' : p.ready ? <span className="inline-flex items-center gap-1"><CheckCircle2 size={15} /> Ready</span> : 'Not ready'}
                   </div>
@@ -256,7 +258,9 @@ export default function Room() {
           >
             {me?.ready ? 'Cancel ready' : "I'm ready"}
           </button>
-          <p className="text-center text-xs text-zinc-500">The battle starts when both players are ready.</p>
+          <p className="text-center text-xs text-zinc-500">
+            {room.unranked ? 'No one else was around, so a CPU opponent joined. It is always ready. Unranked practice match: your rating and record won\'t change.' : 'The battle starts when both players are ready.'}
+          </p>
         </div>
         <div className="card h-80 p-0"><Chat roomId={roomId} messages={messages} meId={user.id} /></div>
       </div>

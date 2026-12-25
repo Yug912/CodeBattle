@@ -2,8 +2,9 @@ import { Flag, LogOut, Timer } from 'lucide-react';
 import { useNow } from '../hooks/useNow';
 import { formatClock, plural } from '../lib/format';
 import Avatar from './Avatar';
+import BotBadge from './BotBadge';
 
-function Bar({ name, progress, highlight, connected, deadline, now, align = 'left' }) {
+function Bar({ name, progress, highlight, connected, deadline, now, align = 'left', bot = false }) {
   const total = progress?.total || 0;
   const pct = total ? Math.round((progress.passed / total) * 100) : 0;
   const right = align === 'right';
@@ -13,7 +14,7 @@ function Bar({ name, progress, highlight, connected, deadline, now, align = 'lef
       <div className="min-w-0 flex-1">
         <div className={`mb-1.5 flex items-center justify-between gap-2 text-xs ${right ? 'flex-row-reverse' : ''}`}>
           <span className={`min-w-0 truncate font-medium ${highlight ? 'text-emerald-300' : 'text-sky-300'}`}>
-            {name} {!connected && <span className="text-amber-400">· disconnected {deadline ? `(${formatClock(deadline - now)})` : ''}</span>}
+            {name} {bot && <BotBadge />} {!connected && <span className="text-amber-400">· disconnected {deadline ? `(${formatClock(deadline - now)})` : ''}</span>}
           </span>
           <span className="shrink-0 font-mono text-zinc-400 tabular">
             {total ? `${progress.passed}/${total}` : <span className="hidden font-sans sm:inline">no submissions</span>}
@@ -50,7 +51,7 @@ export default function BattleHeader({ room, meId, onLeave }) {
         {room.status === 'in_progress' ? formatClock(remaining) : '--:--'}
       </div>
       {opp ? (
-        <Bar name={opp.username} progress={room.progress?.[opp.userId]} connected={opp.connected} deadline={opp.disconnectDeadline} now={now} align="right" />
+        <Bar name={opp.username} bot={!!opp.isBot} progress={room.progress?.[opp.userId]} connected={opp.connected} deadline={opp.disconnectDeadline} now={now} align="right" />
       ) : (
         <div className="flex-1 text-right text-xs text-zinc-500">Opponent left</div>
       )}

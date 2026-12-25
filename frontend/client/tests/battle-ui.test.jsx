@@ -91,3 +91,23 @@ describe('BattleHeader', () => {
     expect(screen.getByText(/disconnected \(00:2[45]\)/)).toBeInTheDocument();
   });
 });
+
+describe('CPU opponent labels', () => {
+  const withBot = [players[0], { userId: 'bot:1', username: 'ByteBot', connected: true, isBot: true, rating: 1230 }];
+
+  it('result: a bot win is a defeat, labelled BOT, and says unranked instead of waiting for a rating', () => {
+    render(<ResultModal result={{ winnerId: 'bot:1', reason: 'solved' }} meId="me" players={withBot} unranked onClose={() => {}} onLobby={() => {}} />);
+    expect(screen.getByText('Defeat')).toBeInTheDocument();
+    expect(screen.getByTestId('bot-badge')).toBeInTheDocument();
+    expect(screen.getByTestId('unranked')).toHaveTextContent('Unranked practice match');
+    expect(screen.queryByLabelText('Calculating rating')).not.toBeInTheDocument();
+  });
+
+  it('battle header: the bot has a BOT badge', () => {
+    const room = { id: 'R2', status: 'in_progress', startedAt: Date.now(), durationSec: 600, players: withBot, progress: { 'bot:1': { passed: 3, total: 13, attempts: 1 } } };
+    render(<BattleHeader room={room} meId="me" onLeave={() => {}} />);
+    expect(screen.getByText(/ByteBot/)).toBeInTheDocument();
+    expect(screen.getByTestId('bot-badge')).toBeInTheDocument();
+    expect(screen.getByText('3/13')).toBeInTheDocument();
+  });
+});

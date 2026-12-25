@@ -103,9 +103,32 @@ export const api = {
   joinContest: (slug, code) => request(`/contests/${encodeURIComponent(slug)}/join`, { method: 'POST', body: { code } }),
   planRemix: (contests, count) => request('/contests/remix/plan', { method: 'POST', body: { contests, count } }),
   remixContests: (contests, count, picks, poolSize) => request('/contests/remix', { method: 'POST', body: { contests, count, picks, poolSize } }),
+  // saved remix sessions + Contest Assistant
+  createRemixSession: (contests, count, contestSlug) => request('/remix-sessions', { method: 'POST', body: { contests, count, ...(contestSlug && { contestSlug }) } }),
+  findRemixSession: (contest) => request(`/remix-sessions${contest ? `?contest=${encodeURIComponent(contest)}` : ''}`),
+  remixSession: (id) => request(`/remix-sessions/${id}`),
+  setRemixStatement: (id, index, statement, examples) => request(`/remix-sessions/${id}/statements`, { method: 'POST', body: { index, statement, examples } }),
+  addRemixContest: (id, contest) => request(`/remix-sessions/${id}/contests`, { method: 'POST', body: { contest } }),
+  linkRemixSession: (id, contestSlug) => request(`/remix-sessions/${id}/link`, { method: 'POST', body: { contestSlug } }),
+  buildRemix: (id) => request(`/remix-sessions/${id}/build`, { method: 'POST' }),
+  retryRemix: (id) => request(`/remix-sessions/${id}/retry`, { method: 'POST' }),
+  remixChat: (id, message, problems) => request(`/remix-sessions/${id}/chat`, { method: 'POST', body: { message, problems } }),
+  remixUse: (id, index) => request(`/remix-sessions/${id}/use`, { method: 'POST', body: { index } }),
+  remixKeepOld: (id, index) => request(`/remix-sessions/${id}/keep-old`, { method: 'POST', body: { index } }),
+  remixTryAnother: (id, index) => request(`/remix-sessions/${id}/try-another`, { method: 'POST', body: { index } }),
+  aiStatus: (slugs) => request(`/challenges/ai-status?slugs=${encodeURIComponent(slugs.join(','))}`),
+  hostCheck: (slug) => request(`/challenges/${encodeURIComponent(slug)}/host-check`, { method: 'POST' }),
   contestLeaderboard: (slug) => request(`/contests/${encodeURIComponent(slug)}/leaderboard`),
   reportViolation: (slug, type, { keepalive } = {}) =>
     request(`/contests/${encodeURIComponent(slug)}/violations`, { method: 'POST', body: { type }, keepalive }),
+  dryRunCounts: (slugs) => request(`/contests/dry-run/counts?slugs=${encodeURIComponent(slugs.join(','))}`),
+  dryRun: (slug, problemSlug) => request(`/contests/${encodeURIComponent(slug)}/problems/${encodeURIComponent(problemSlug)}/dry-run`),
+  startDryRun: (slug, problemSlug) =>
+    request(`/contests/${encodeURIComponent(slug)}/problems/${encodeURIComponent(problemSlug)}/dry-run/start`, { method: 'POST' }),
+  answerDryRun: (slug, problemSlug, slot, answer) =>
+    request(`/contests/${encodeURIComponent(slug)}/problems/${encodeURIComponent(problemSlug)}/dry-run/answer`, { method: 'POST', body: { slot, answer } }),
+  skipDryRun: (slug, problemSlug) =>
+    request(`/contests/${encodeURIComponent(slug)}/problems/${encodeURIComponent(problemSlug)}/dry-run/skip`, { method: 'POST' }),
   contestProblem: (slug, problemSlug) =>
     request(`/contests/${encodeURIComponent(slug)}/problems/${encodeURIComponent(problemSlug)}`),
 };

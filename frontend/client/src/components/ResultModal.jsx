@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import { play } from '../lib/sound';
 import { ArrowRight, Code2, Flag, Handshake, Trophy } from 'lucide-react';
 import IconBadge from './IconBadge';
+import BotBadge from './BotBadge';
 
 const REASON = {
   solved: 'solved the problem first',
@@ -26,7 +27,7 @@ function RatingChange({ change }) {
   );
 }
 
-export default function ResultModal({ result, meId, players, ratingChanges, onClose, onLobby }) {
+export default function ResultModal({ result, meId, players, ratingChanges, unranked = false, onClose, onLobby }) {
   const open = !!result;
   const won = open && result.winnerId === meId;
   const draw = open && result.winnerId == null;
@@ -57,9 +58,15 @@ export default function ResultModal({ result, meId, players, ratingChanges, onCl
           {draw ? 'Draw' : won ? 'Victory!' : 'Defeat'}
         </h2>
         <p className="mt-2 text-zinc-400">
-          {draw ? 'Time ran out with equal progress.' : `${won ? 'You' : winner?.username ?? 'Opponent'} won: ${REASON[result.reason] ?? result.reason}.`}
+          {draw ? 'Time ran out with equal progress.' : <>{won ? 'You' : winner?.username ?? 'Opponent'}{winner?.isBot && <> <BotBadge /></>} won: {REASON[result.reason] ?? result.reason}.</>}
         </p>
-        <RatingChange change={ratingChanges?.[meId]} />
+        {unranked ? (
+          <div className="mt-4 rounded-lg bg-zinc-800/60 py-3 text-sm text-zinc-300" data-testid="unranked">
+            Unranked practice match <span className="text-zinc-500">· your rating and record don't change</span>
+          </div>
+        ) : (
+          <RatingChange change={ratingChanges?.[meId]} />
+        )}
         <div className="mt-6 flex justify-center gap-3">
           <button className="btn-secondary" onClick={onClose}><Code2 size={16} /> View code</button>
           <button className="btn-primary" onClick={onLobby}>Back to lobby</button>

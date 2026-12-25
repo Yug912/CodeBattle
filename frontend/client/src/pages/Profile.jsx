@@ -6,6 +6,7 @@ import EmptyState from '../components/EmptyState';
 import RatingChart from '../components/RatingChart';
 import { CalendarDays, CheckCircle2, Gauge, History, LineChart, Swords, Target } from 'lucide-react';
 import Avatar, { TierBadge } from '../components/Avatar';
+import BotBadge from '../components/BotBadge';
 import { plural } from '../lib/format';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -88,12 +89,14 @@ export default function Profile() {
                 <span className={`w-12 rounded-md py-0.5 text-center text-xs font-semibold capitalize ${RESULT_CLS[m.result]}`}>{m.result}</span>
                 <span>
                   vs{' '}
-                  {m.opponent ? (
+                  {m.opponent?.bot ? (
+                    <span className="inline-flex items-center gap-1.5 font-medium"><Avatar name={m.opponent.username} size="xs" />{m.opponent.username} <BotBadge /></span>
+                  ) : m.opponent ? (
                     <Link className="inline-flex items-center gap-1.5 font-medium hover:text-emerald-400" to={`/u/${m.opponent.username}`}><Avatar name={m.opponent.username} size="xs" />{m.opponent.username}</Link>
                   ) : '—'}
                 </span>
                 <Link to={`/problems/${m.problemSlug}`} className="text-zinc-400 hover:text-zinc-200">{m.problemSlug}</Link>
-                <span className="text-xs text-zinc-500">{m.reason}</span>
+                <span className="text-xs text-zinc-500">{m.unranked ? `${m.reason} · unranked` : m.reason}</span>
                 <span className="ml-auto flex items-center gap-3">
                   {m.ratingDelta != null && (
                     <span className={`font-mono tabular ${m.ratingDelta > 0 ? 'text-emerald-400' : m.ratingDelta < 0 ? 'text-rose-400' : 'text-zinc-400'}`}>

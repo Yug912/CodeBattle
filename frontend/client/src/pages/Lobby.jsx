@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useSocket } from '../context/SocketContext';
+import { useSocket, useSocketEvent } from '../context/SocketContext';
 import { useToast } from '../context/ToastContext';
 import { useNow } from '../hooks/useNow';
 import { api } from '../lib/api';
@@ -9,6 +9,7 @@ import { formatClock, plural } from '../lib/format';
 import { ArrowRight, CheckCircle2, DoorOpen, Gauge, History, Radio, Swords, Target, Users, Zap } from 'lucide-react';
 import Avatar, { TierBadge } from '../components/Avatar';
 import EmptyState from '../components/EmptyState';
+import BotBadge from '../components/BotBadge';
 import { usePageTitle } from '../hooks/usePageTitle';
 import WeeklyContestCard, { useNextWeekly } from '../components/WeeklyContestCard';
 import DailyProblemCard from '../components/DailyProblemCard';
@@ -22,6 +23,7 @@ export default function Lobby() {
   const navigate = useNavigate();
   const [difficulty, setDifficulty] = useState('any');
   const [queuedAt, setQueuedAt] = useState(null);
+  const [range, setRange] = useState(null); // { rating, min, max } from the server while searching
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [matches, setMatches] = useState([]);
@@ -29,6 +31,7 @@ export default function Lobby() {
   const weekly = useNextWeekly();
   const now = useNow(1000, !!queuedAt);
   const connected = status === 'connected';
+  const waited = queuedAt ? Math.max(0, now - queuedAt) : 0; // the clock can lag the join by up to a second
   usePageTitle('Lobby');
 
   useEffect(() => {
@@ -55,13 +58,19 @@ export default function Lobby() {
     }
   };
 
+  // Fair matchmaking: the server sends the current rating range, which widens while we wait
+  useSocketEvent('queue:status', (s) => setRange(s));
+
   const joinQueue = guard(async () => {
     const res = await emit('queue:join', { difficulty });
-    if (!res.matched) setQueuedAt(Date.now());
+    if (res.matched || res.queued === false) return;
+    setQueuedAt(Date.now());
+    if (res.min != null) setRange({ rating: res.rating, min: res.min, max: res.max, botWaitSec: res.botWaitSec });
   });
   const leaveQueue = guard(async () => {
     await emit('queue:leave');
     setQueuedAt(null);
+    setRange(null);
   });
   const createRoom = guard(async () => {
     const { room } = await emit('room:create', { difficulty: difficulty === 'any' ? 'easy' : difficulty });
@@ -140,7 +149,15 @@ export default function Lobby() {
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                     <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-400" />
                   </span>
-                  <span>Searching for an opponent… <span className="font-mono text-zinc-400 tabular">{formatClock(now - queuedAt)}</span></span>
+                  <span data-testid="queue-status">
+                    {range ? <>Searching <span className="font-mono tabular">{range.min}–{range.max}</span></> : 'Searching for an opponent…'}{' '}
+                    <span className="font-mono text-zinc-400 tabular">· {formatClock(waited)}</span>
+                    {range?.botWaitSec > 0 && range.botWaitSec * 1000 > waited && (
+                      <span className="block text-xs text-zinc-500" data-testid="bot-hint">
+                        No one around? A CPU opponent <BotBadge /> joins in {formatClock(range.botWaitSec * 1000 - waited)} (unranked)
+                      </span>
+                    )}
+                  </span>
                 </div>
                 <button className="btn-secondary" onClick={leaveQueue} disabled={busy}>Cancel</button>
               </div>
@@ -181,8 +198,9 @@ export default function Lobby() {
             ) : (
               <ul className="divide-y divide-line text-sm">
                 {matches.map((m) => {
-                  const opp = m.players.find((p) => p.id !== user.id);
-                  const res = m.winnerId == null ? 'Draw' : m.winnerId === user.id ? 'Win' : 'Loss';
+                  const opp = m.bot ? { username: m.bot.username } : m.players.find((p) => p.id !== user.id);
+                  // a CPU win is a loss, not a draw
+                  const res = m.winnerId === user.id ? 'Win' : m.botWon ? 'Loss' : m.winnerId == null ? 'Draw' : 'Loss';
                   const delta = m.ratingChanges?.[user.id]?.delta;
                   return (
                     <li key={m.id} className="flex items-center gap-3 px-5 py-3">
@@ -191,9 +209,9 @@ export default function Lobby() {
                       </span>
                       <Avatar name={opp?.username ?? '?'} size="xs" />
                       <span className="min-w-0 truncate">
-                        vs <b className="font-medium">{opp?.username ?? '—'}</b> <span className="text-zinc-400">· {m.problemSlug}</span>
+                        vs <b className="font-medium">{opp?.username ?? '—'}</b> {m.bot && <BotBadge />} <span className="text-zinc-400">· {m.problemSlug}</span>
                       </span>
-                      <span className="ml-auto shrink-0 text-xs text-zinc-400">{m.reason}</span>
+                      <span className="ml-auto shrink-0 text-xs text-zinc-400">{m.unranked ? `${m.reason} · unranked` : m.reason}</span>
                       {delta != null && (
                         <span className={`w-10 shrink-0 text-right font-mono text-xs tabular ${delta > 0 ? 'text-emerald-400' : delta < 0 ? 'text-rose-400' : 'text-zinc-400'}`}>
                           {delta > 0 ? '+' : ''}{delta}
