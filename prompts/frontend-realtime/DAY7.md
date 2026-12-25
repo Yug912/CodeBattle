@@ -1,4 +1,4 @@
-# Person B — Day 7: Interactive UI, link import, recruiter assessments (frontend) ✅
+# Frontend — Day 7: Interactive UI, link import, recruiter assessments (frontend) ✅
 
 **Status:** done. **38 client tests**, and three real-Chrome runs (interactive UI, proctoring regression, recruiter + candidate flow) with no page errors.
 

@@ -1,4 +1,4 @@
-# Person A — Day 6: Challenges & Contests (backend) ✅
+# Backend — Day 6: Challenges & Contests (backend) ✅
 
 **Goal for the day:** HackerRank-style problem setting and contests. Any user can write a challenge (statement, samples, hidden tests, limits, reference solution) and host a timed contest with partial-credit scoring and a leaderboard.
 
@@ -50,7 +50,7 @@ Slugs are `title-words-ab12`, with a random suffix so titles can repeat and priv
 - Only submissions made between `startsAt` and `endsAt` count
 
 ## 6. Live updates
-After each contest submission the API calls realtime `POST /internal/contest-update { slug }` (fire and forget). Person B's service tells the watchers.
+After each contest submission the API calls realtime `POST /internal/contest-update { slug }` (fire and forget). The realtime service tells the watchers.
 
 ## 7. Proctoring (added on request)
 - `Contest.proctored` (new contests default **on**) and `maxWarnings` (default **3**). Participants get `warnings`, `disqualified`, `disqualifiedAt`, `lastViolationAt`, and an `events[]` audit log (last 50).

@@ -6,7 +6,7 @@ on:
 
 jobs:
   backend:
-    name: Person A · API + judge
+    name: API + judge
     runs-on: ubuntu-latest
     services:
       mongo:
@@ -14,11 +14,11 @@ jobs:
         ports: ["27017:27017"]
     defaults:
       run:
-        working-directory: person-A-backend
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: person-A-backend/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
       - run: npm ci
       - run: npm test
         env: { TEST_MONGO_URI: "mongodb://127.0.0.1:27017/codebattle_ci" }
@@ -29,28 +29,28 @@ jobs:
         env: { TEST_MONGO_URI: "mongodb://127.0.0.1:27017/codebattle_ci_docker", JUDGE_WORK_DIR: /tmp/codebattle-judge }
 
   realtime:
-    name: Person B · realtime
+    name: Realtime
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: person-B-frontend/realtime
+        working-directory: frontend/realtime
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: person-B-frontend/realtime/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/realtime/package-lock.json }
       - run: npm ci
       - run: npm test
 
   client:
-    name: Person B · client
+    name: Client
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: person-B-frontend/client
+        working-directory: frontend/client
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: person-B-frontend/client/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/client/package-lock.json }
       - run: npm ci
       - run: npm test
       - run: npm run build

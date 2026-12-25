@@ -10,16 +10,17 @@ partial credit, a live leaderboard and **proctored mode** (full screen enforced,
 **recruiter assessments** (invite link, per-candidate timer, ranked results, code review) · **import problems from LeetCode/Codeforces links** · **remix 2–4 LeetCode / Codeforces / CodeChef contests** into one new contest (random questions, renamed and reworded by AI, tests built by the judge and downloadable as ZIP; needs `ADAPTION_API_KEY` (Adaption Labs) or `ANTHROPIC_API_KEY` (Claude)) ·
 **257 official problems** (each verified solvable; 177 in Practice, 80 reserved for the next 20 weekly contests) · **automatic Weekly Contest every Sunday** (problems join Practice afterwards) · **C++ is the default language** · interactive practice (filters, progress, run samples, resizable editor, ⌘K search).
 
-All 7 days are done for both people (see `prompts/`). Screenshots are in `screenshots/`.
+All 7 days of the plan are done (see `prompts/`). Screenshots are in `screenshots/`.
 
 ## Team
 
 | Who | Owns |
 |---|---|
-| [Anushka](https://github.com/ajain023-tech) | **Backend + judge** (`person-A-backend/`): REST API, sandboxed code judge, problem bank, contests and proctoring, recruiter assessments, problem import, weekly contests |
-| [Yug Thakral](https://github.com/Yug912) | **Frontend + real-time** (`person-B-frontend/`): React client, Socket.io battle service, challenge and contest editors, hiring dashboard, deployment and CI |
+| [Anushka](https://github.com/ajain023-tech) | **Backend + judge** (`backend/`): REST API, sandboxed code judge, problem bank, contests and proctoring, recruiter assessments, problem import, weekly contests |
+| [Yug Thakral](https://github.com/Yug912) | **Frontend + real-time** (`frontend/`): React client, Socket.io battle service, challenge and contest editors, hiring dashboard, deployment and CI |
+| [Hardik Singh Bhadoria](https://github.com/Hardik0612) | **UI design** (`frontend/client/`): the redesign (logo, icons, theme, avatars, lobby and battle screens) and copy/paste blocking in running contests |
 
-Both sides agree on `prompts/CONTRACT.md` before changing any API or socket event.
+Everyone agrees on `prompts/CONTRACT.md` before changing any API or socket event.
 
 ## Writing tests for a challenge
 
@@ -30,20 +31,20 @@ In the challenge editor, hidden tests can be typed by hand, imported from a **ZI
 3. Choose how many tests (up to 50) and click **Generate**. Your solution must pass the samples first. Its output on each
    generated input becomes the expected output. Review the tests, then **Replace** or **Append**.
 
-## Repo layout (who owns what)
+## Repo layout
 
 ```
 codebattle/
 ├── prompts/
-│   ├── CONTRACT.md                      # API + socket + internal contract. Change it only when BOTH people agree
-│   ├── person-A-backend-judge/
+│   ├── CONTRACT.md                      # API + socket + internal contract. Change it only when the whole team agrees
+│   ├── backend-judge/
 │   │   ├── PROMPTS.md                   # Day 1–7 prompts (all ✅)
 │   │   └── DAY1.md … DAY7.md            # in-depth: what was built, why, gotchas, how to verify
-│   └── person-B-frontend-realtime/
+│   └── frontend-realtime/
 │       ├── PROMPTS.md                   # Day 1–7 prompts (all ✅)
 │       └── DAY1.md … DAY7.md
-├── person-A-backend/            # PERSON A: REST API (Express + MongoDB) + code judge
-├── person-B-frontend/           # PERSON B
+├── backend/                     # REST API (Express + MongoDB) + code judge
+├── frontend/
 │   ├── client/                  #   React + Vite + Tailwind + Monaco UI (+ nginx.conf, Dockerfile)
 │   └── realtime/                #   Socket.io service (lobby, matchmaking, rooms, battles)
 ├── docker-compose.prod.yml      # whole stack in one command (web on :8080)
@@ -52,16 +53,16 @@ codebattle/
 └── screenshots/
 ```
 
-Each person works only in their own folder, so there are no merge conflicts. The only shared file is `prompts/CONTRACT.md`.
+The backend and frontend talk only through the API and socket events described in `prompts/CONTRACT.md`.
 
 ## Services and ports
 
-| Service  | Owner | Port | Start command (inside its folder) |
-|----------|-------|------|-----------------------------------|
-| MongoDB  | A     | 27017 | `docker compose up -d` (in person-A-backend) |
-| API      | A     | 4000 | `npm run dev` |
-| Realtime | B     | 4001 | `npm run dev` |
-| Client   | B     | 5173 | `npm run dev` |
+| Service  | Folder | Port | Start command (inside its folder) |
+|----------|--------|------|-----------------------------------|
+| MongoDB  | `backend` | 27017 | `docker compose up -d` |
+| API      | `backend` | 4000 | `npm run dev` |
+| Realtime | `frontend/realtime` | 4001 | `npm run dev` |
+| Client   | `frontend/client` | 5173 | `npm run dev` |
 
 The API and the realtime service **must use the same `JWT_SECRET` and `INTERNAL_KEY`**. Realtime verifies the API's tokens, and the two services call each other's `/internal/*` endpoints.
 
@@ -69,13 +70,13 @@ The API and the realtime service **must use the same `JWT_SECRET` and `INTERNAL_
 
 ```bash
 # 1. Backend
-cd person-A-backend && cp .env.example .env && npm install   # then set JWT_SECRET + INTERNAL_KEY
+cd backend && cp .env.example .env && npm install   # then set JWT_SECRET + INTERNAL_KEY
 docker compose up -d          # MongoDB (or run a local mongod)
 npm run seed                  # loads sample problems
 npm run dev                   # http://localhost:4000/api/health
 
 # 2. Realtime
-cd ../person-B-frontend/realtime && cp .env.example .env && npm install && npm run dev   # same JWT_SECRET + INTERNAL_KEY
+cd ../frontend/realtime && cp .env.example .env && npm install && npm run dev   # same JWT_SECRET + INTERNAL_KEY
 
 # 3. Client
 cd ../client && cp .env.example .env && npm install && npm run dev   # http://localhost:5173
@@ -85,13 +86,13 @@ cd ../client && cp .env.example .env && npm install && npm run dev   # http://lo
 
 | Suite | Command | Count |
 |---|---|---|
-| API + judge + challenges + contests + proctoring + assessments + import + weekly (Person A) | `cd person-A-backend && npm test` | 126 |
-| Every official problem is solvable | `cd person-A-backend && npm run verify:problems` | 257 problems |
-| Judge in the Docker sandbox | `cd person-A-backend && npm run test:docker` | 18 |
-| Judge smoke, all 4 languages | `cd person-A-backend && JUDGE_MODE=docker npm run judge:smoke` | 21 checks |
-| Realtime (Person B) | `cd person-B-frontend/realtime && npm test` | 20 |
-| Client (Person B) | `cd person-B-frontend/client && npm test` | 47 |
-| Full-stack two-player script | `cd person-B-frontend/realtime && npm run test:e2e` (API + realtime running) | 31 checks |
+| API + judge + challenges + contests + proctoring + assessments + import + weekly | `cd backend && npm test` | 126 |
+| Every official problem is solvable | `cd backend && npm run verify:problems` | 257 problems |
+| Judge in the Docker sandbox | `cd backend && npm run test:docker` | 18 |
+| Judge smoke, all 4 languages | `cd backend && JUDGE_MODE=docker npm run judge:smoke` | 21 checks |
+| Realtime | `cd frontend/realtime && npm test` | 20 |
+| Client | `cd frontend/client && npm test` | 49 |
+| Full-stack two-player script | `cd frontend/realtime && npm run test:e2e` (API + realtime running) | 31 checks |
 
 The API tests need a MongoDB at `127.0.0.1:27017` (or set `TEST_MONGO_URI`). They use their own `codebattle_test` database and drop it afterwards.
 
@@ -104,7 +105,7 @@ open http://localhost:8080
 docker compose -f docker-compose.prod.yml --env-file .env.prod down   # stop (add -v to wipe data)
 ```
 nginx serves the app and proxies `/api` and `/socket.io`, so everything is same-origin. The API runs the judge through the host's Docker
-socket (sibling containers). See `prompts/person-A-backend-judge/DAY5.md` for the security note.
+socket (sibling containers). See `prompts/backend-judge/DAY5.md` for the security note.
 
 Judge modes in dev: `docker` (sandboxed, default) or `local` (fast, **unsafe**, dev only). On macOS with Colima or Docker Desktop, the
 judge writes code under `~/.codebattle-judge` because only `$HOME` is shared with containers.

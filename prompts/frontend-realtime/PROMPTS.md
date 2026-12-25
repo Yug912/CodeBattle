@@ -1,11 +1,11 @@
-# CodeBattle — Person B Prompts (Frontend + Real-time)
+# CodeBattle — Frontend + Real-time Prompts
 
 > Note: this file was rebuilt from the doc title alone because the original prompt text wasn't pasted in.
 > Paste your original prompts below the line at the bottom, or replace this file with them.
 
-**You own:** `person-B-frontend/`. That's `client/` (React UI) and `realtime/` (the Socket.io service).
+**You own:** `frontend/`. That's `client/` (React UI) and `realtime/` (the Socket.io service).
 **Stack:** React 18 · Vite · Tailwind v4 · React Router · Monaco Editor · socket.io / socket.io-client
-**Contract:** `prompts/CONTRACT.md`. Don't change an event name or payload without telling Person A.
+**Contract:** `prompts/CONTRACT.md`. Don't change an event name or payload without telling the backend team.
 
 ---
 

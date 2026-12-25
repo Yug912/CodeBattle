@@ -1,14 +1,14 @@
-# Person A — Day 2: Battle Integration ✅
+# Backend — Day 2: Battle Integration ✅
 
 **Goal for the day:** a submission made during a battle is checked against the live room, judged, pushed to the realtime service, and the finished match is stored with W/L updated.
 
-**Status:** done and verified by `person-B-frontend/realtime/scripts/e2e.js` (31 checks across API, judge, and realtime) and a two-browser UI run.
+**Status:** done and verified by `frontend/realtime/scripts/e2e.js` (31 checks across API, judge, and realtime) and a two-browser UI run.
 
 ---
 
 ## 1. Service-to-service auth (≈30 min)
 
-- New env var `INTERNAL_KEY`, which must be the same in `person-A-backend/.env` and `person-B-frontend/realtime/.env`
+- New env var `INTERNAL_KEY`, which must be the same in `backend/.env` and `frontend/realtime/.env`
 - `src/middleware/internal.js`: checks the `x-internal-key` header with **`timingSafeEqual`** (no timing leaks), and rejects when the key is empty
 - Verified: `POST /api/internal/matches` without the key → 401
 
@@ -58,6 +58,6 @@ Public: `GET /matches/mine` (last 20, usernames populated) and `GET /matches/:id
 - match is in `/matches/mine` with the right `winnerId`; winner `wins = 1`, loser `losses = 1`
 - `/internal/*` without a key → 401 on both services
 
-## Handoff to Person B
+## Handoff to the frontend
 - Contract section 3 (service ⇄ service) is final
 - `GET /matches/mine` feeds the lobby's "Recent battles" list

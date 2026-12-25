@@ -1,6 +1,6 @@
-# Person A — Day 1: Foundation, Auth, Problems, Judge v1 ✅
+# Backend — Day 1: Foundation, Auth, Problems, Judge v1 ✅
 
-**Goal for the day:** by evening, Person B can register, log in, list and open problems, run code, and submit it against hidden tests, all through real endpoints and with no mocks.
+**Goal for the day:** by evening, the frontend can register, log in, list and open problems, run code, and submit it against hidden tests, all through real endpoints and with no mocks.
 
 **Status:** done and verified (every endpoint was exercised with curl, and the judge smoke test passes in both local and Docker modes).
 
@@ -22,7 +22,7 @@
 
 - `src/utils/HttpError.js`: `badRequest / unauthorized / forbidden / notFound / conflict`
 - `src/middleware/error.js`: one response shape everywhere, `{ error: { message, details? } }`. It maps Mongo duplicate-key errors (11000) to 409 and oversized bodies to 413, and never leaks stack traces.
-- `src/middleware/validate.js`: Zod schemas, with errors returned as `details: [{ path, message }]`. **Person B uses `path` to show errors under each form field.**
+- `src/middleware/validate.js`: Zod schemas, with errors returned as `details: [{ path, message }]`. **The frontend uses `path` to show errors under each form field.**
 
 ## 3. Auth (≈1.5 h)
 
@@ -83,14 +83,14 @@ Docker mode failed on this Mac: every run gave RE in about 80 ms. The cause was 
 ## ✅ Verify it yourself
 
 ```bash
-cd person-A-backend
+cd backend
 npm run judge:smoke                      # all verdicts × all languages, local mode
 JUDGE_MODE=docker npm run judge:smoke    # same, in the sandbox
 npm run seed && npm run dev
 curl localhost:4000/api/health
 ```
 
-## Handoff to Person B (send at end of day)
+## Handoff to the frontend (send at end of day)
 - API is live on `:4000`, and the shapes are in `prompts/CONTRACT.md`
 - `details[].path` on 400s lets them show per-field form errors
 - `/judge/languages` returns the Monaco language ids

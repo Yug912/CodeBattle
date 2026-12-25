@@ -1,4 +1,4 @@
-# Person B — Day 3: Resilience ✅
+# Frontend — Day 3: Resilience ✅
 
 **Goal for the day:** refreshes, Wi-Fi drops, closed tabs, and rage-quits never corrupt a battle or lose anyone's code.
 

@@ -1,4 +1,4 @@
-# Person B — Day 4: Profiles, Leaderboard, Polish ✅
+# Frontend — Day 4: Profiles, Leaderboard, Polish ✅
 
 **Goal for the day:** players can see where they stand, winning feels like winning, and the whole app works on a phone.
 

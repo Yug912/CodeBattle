@@ -1,6 +1,6 @@
-# Person B — Day 1: App Shell, Auth UI, Editor, Socket Lobby + Rooms ✅
+# Frontend — Day 1: App Shell, Auth UI, Editor, Socket Lobby + Rooms ✅
 
-**Goal for the day:** a logged-in user can practice any problem in a real editor, see who's online, queue for a match or make a private room, chat, and ready up. All of it runs against Person A's live API and your own realtime service.
+**Goal for the day:** a logged-in user can practice any problem in a real editor, see who's online, queue for a match or make a private room, chat, and ready up. All of it runs against the live backend API and the realtime service.
 
 **Status:** done and verified (production build passes, the two-browser run in Chrome passes, and the socket E2E passes).
 
@@ -70,6 +70,6 @@ cd realtime && npm run dev     # :4001
 cd client && npm run dev       # :5173, then register in two browser profiles
 ```
 
-## Handoff to Person A
+## Handoff to the backend
 - Need `INTERNAL_KEY` for Day 2 (it's the same value in both `.env` files)
 - Need `GET /problems/random?difficulty=` (already exists)

@@ -1,4 +1,4 @@
-# Person B — Day 2: The Battle ✅
+# Frontend — Day 2: The Battle ✅
 
 **Goal for the day:** both players ready → 3-2-1 → the same problem appears for both, a timer runs, each side sees the other's progress live, and the first AC wins. The result is shown and recorded.
 

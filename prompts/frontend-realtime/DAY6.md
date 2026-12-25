@@ -1,4 +1,4 @@
-# Person B — Day 6: Challenges & Contests (UI + live leaderboard) ✅
+# Frontend — Day 6: Challenges & Contests (UI + live leaderboard) ✅
 
 **Goal for the day:** a HackerRank-like experience. Write a challenge in the browser, host a contest, join it, solve problems with partial credit, and watch the standings move live.
 

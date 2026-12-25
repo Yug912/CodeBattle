@@ -1,4 +1,4 @@
-# Person A — Day 5: Tests, Security, Deploy ✅
+# Backend — Day 5: Tests, Security, Deploy ✅
 
 **Goal for the day:** an automated test suite for everything the API promises, production-grade logging and shutdown, and a Docker image that runs the judge safely in production.
 
@@ -56,7 +56,7 @@ SIGTERM/SIGINT → stop accepting → in-flight requests finish → `mongoose.di
 
 ## 5. Docker image + production judge (≈1.5 h)
 
-`person-A-backend/Dockerfile`: `node:22-alpine` + **docker-cli** + tini, `npm ci --omit=dev`, a healthcheck on `/api/health`, and it seeds on boot (an idempotent upsert).
+`backend/Dockerfile`: `node:22-alpine` + **docker-cli** + tini, `npm ci --omit=dev`, a healthcheck on `/api/health`, and it seeds on boot (an idempotent upsert).
 
 **How the judge works in production (the tricky part):** the API container mounts the host's `/var/run/docker.sock` and starts **sibling** containers. A sibling's bind mount resolves on the **host**, so the work dir must have the **same path on host and container**. `docker-compose.prod.yml` mounts `${HOME}/.codebattle-judge` 1:1 (under `$HOME`, so Colima/Docker Desktop on macOS can share it).
 

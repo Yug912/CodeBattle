@@ -1,10 +1,10 @@
-# CodeBattle — Shared Contract (Person A ⇄ Person B)
+# CodeBattle — Shared Contract (backend ⇄ frontend)
 
-This is the only file both people edit. If you change a shape here, tell the other person **before** you push.
+This file is shared by the backend and the frontend. If you change a shape here, tell the rest of the team **before** you push.
 
 ---
 
-## 1. REST API (Person A) — base URL `http://localhost:4000/api`
+## 1. REST API (backend) — base URL `http://localhost:4000/api`
 
 All responses are JSON. Errors are always `{ "error": { "message": string, "details"?: any } }` with a proper HTTP status.
 Protected routes need the header `Authorization: Bearer <token>`.
@@ -144,7 +144,7 @@ I/O model: programs read **stdin** and write **stdout** (Codeforces-style). Outp
 
 ---
 
-## 2. Socket.io (Person B) — `http://localhost:4001`
+## 2. Socket.io (realtime) — `http://localhost:4001`
 
 Connect with `io(URL, { auth: { token } })`. The server rejects a missing or invalid token with `connect_error` message `"unauthorized"`.
 

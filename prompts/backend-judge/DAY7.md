@@ -1,4 +1,4 @@
-# Person A — Day 7: More problems, link import, recruiter assessments (backend) ✅
+# Backend — Day 7: More problems, link import, recruiter assessments (backend) ✅
 
 **Status:** done. **102 backend tests** pass, and every official problem is verified solvable by `npm run verify:problems`.
 

@@ -1,4 +1,4 @@
-# Person A — Day 3: Judge Hardening, Queue, Java ✅
+# Backend — Day 3: Judge Hardening, Queue, Java ✅
 
 **Goal for the day:** the judge stays safe and responsive under load, misconfiguration is caught at boot instead of showing up as mysterious RE verdicts, and Java is supported.
 

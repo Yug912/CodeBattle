@@ -1,4 +1,4 @@
-# Person B — Day 5: Tests + Deploy ✅
+# Frontend — Day 5: Tests + Deploy ✅
 
 **Goal for the day:** realtime and client logic are covered by fast automated tests, and the whole product ships as one `docker compose up`.
 

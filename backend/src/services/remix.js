@@ -122,7 +122,7 @@ export async function rewriteWithClaude(draft) {
     if (e instanceof Anthropic.BadRequestError) throw new RemixError(`The Claude API refused the request: ${e.error?.error?.message ?? e.message}`);
     if (e instanceof Anthropic.APIError) throw new RemixError(`The Claude API returned an error (${e.status ?? 'network'}). Try again.`);
     if (e instanceof Anthropic.AnthropicError) {
-      throw new RemixError('Rewriting needs Claude API access on the server: set ANTHROPIC_API_KEY in person-A-backend/.env (or run `ant auth login`) and restart the API.');
+      throw new RemixError('Rewriting needs Claude API access on the server: set ANTHROPIC_API_KEY in backend/.env (or run `ant auth login`) and restart the API.');
     }
     throw e;
   }
@@ -170,7 +170,7 @@ export function retryDelayMs(res, reply) {
 
 export async function rewriteWithAdaption(draft, { fetchImpl = fetch } = {}) {
   const key = process.env.ADAPTION_API_KEY;
-  if (!key) throw new RemixError('Rewriting with Adaption needs ADAPTION_API_KEY in person-A-backend/.env. Add it and restart the API.');
+  if (!key) throw new RemixError('Rewriting with Adaption needs ADAPTION_API_KEY in backend/.env. Add it and restart the API.');
 
   const body = JSON.stringify({
         model: adaptionModel(),

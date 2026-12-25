@@ -1,4 +1,4 @@
-# Person A — Day 4: Ratings, History, Leaderboard ✅
+# Backend — Day 4: Ratings, History, Leaderboard ✅
 
 **Goal for the day:** every finished battle changes both players' Elo exactly once, and the client gets everything it needs for a leaderboard, profile pages, and a "+16" on the result screen.
 
@@ -54,6 +54,6 @@ The match index `{ players: 1, endedAt: -1 }` from Day 2 makes this query cheap.
 - `tests/matches.test.js`: 401 without the key · first record +16/−16 · **retry is a no-op** · draw increments `draws` and moves ratings toward each other · leaderboard order and no email · profile stats/history/chart · unknown user 404
 - Browser on the production stack: the victory modal showed `1200 → 1216 (+16)`, and the leaderboard and profile matched
 
-## Handoff to Person B
+## Handoff to the frontend
 - `battle:rated` is the event to listen for (the contract is updated)
 - `/leaderboard` and `/users/:username` are live

@@ -1,11 +1,11 @@
-# CodeBattle — Person A Prompts (Backend + Judge)
+# CodeBattle — Backend + Judge Prompts
 
 > Note: this file was rebuilt from the doc title alone because the original prompt text wasn't pasted in.
 > Paste your original prompts below the line at the bottom, or replace this file with them.
 
-**You own:** `person-A-backend/`. That's the REST API, MongoDB models, auth, problems, the code judge, and submissions.
+**You own:** `backend/`. That's the REST API, MongoDB models, auth, problems, the code judge, and submissions.
 **Stack:** Node.js (ESM) · Express · MongoDB/Mongoose · JWT · Zod · Docker (judge sandbox)
-**Contract:** `prompts/CONTRACT.md`. Don't change a response shape without telling Person B.
+**Contract:** `prompts/CONTRACT.md`. Don't change a response shape without telling the frontend team.
 
 ---
 

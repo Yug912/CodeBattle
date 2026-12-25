@@ -21,7 +21,7 @@ services:
       retries: 10
 
   api:
-    build: ./person-A-backend
+    build: ./backend
     restart: unless-stopped
     depends_on:
       mongo: { condition: service_healthy }
@@ -40,7 +40,7 @@ services:
       - ${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}:${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}
 
   realtime:
-    build: ./person-B-frontend/realtime
+    build: ./frontend/realtime
     restart: unless-stopped
     depends_on: [api]
     environment:
@@ -51,7 +51,7 @@ services:
       BATTLE_DURATION_SEC: ${BATTLE_DURATION_SEC:-900}
 
   web:
-    build: ./person-B-frontend/client
+    build: ./frontend/client
     restart: unless-stopped
     depends_on: [api, realtime]
     ports:
