@@ -5,6 +5,7 @@ const draft = { title: 'Two Sum', difficulty: 'easy', description: 'Find two num
 const good = {
   title: 'Paired Lanterns', description: 'A story.', inputFormat: 'n then values', outputFormat: 'two indices', constraints: 'n <= 1000',
   tags: ['hashing'], sampleInputs: ['2\n1 2\n3\n'], sampleExplanation: 'Because.', solutionCpp: 'int main(){}', generatorCpp: 'int main(){}',
+  exampleInputs: ['2\n1 2\n3\n'], multipleAnswers: false, smallGeneratorCpp: 'int main(){}',
 };
 const fakeFetch = (status, body, calls = []) => async (url, init) => {
   calls.push({ url, init });

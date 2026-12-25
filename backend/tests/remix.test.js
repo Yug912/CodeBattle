@@ -13,7 +13,14 @@ afterAll(teardownDB);
 // Two fake LeetCode contests, 4 questions each (credit 3 = easy … 6 = hard)
 const contestQs = (c) => [3, 4, 5, 6].map((credit, i) => ({ title: `${c} Q${i + 1}`, titleSlug: `${c}-q${i + 1}`, credit }));
 const fetchContest = vi.fn(async (c) => contestQs(c));
-const fetchDraft = vi.fn(async (q) => ({ title: `Original ${q.titleSlug ?? q.title}`, difficulty: 'medium', description: q.statement ?? 'x', constraints: '', samples: [], notation: 'stdin' }));
+const fetchDraft = vi.fn(async (q) => ({
+  title: `Original ${q.titleSlug ?? q.title}`,
+  difficulty: 'medium',
+  description: q.statement ?? 'x',
+  constraints: '',
+  samples: [{ input: '4\n', output: '8\n' }, { input: '0\n', output: '0\n' }],
+  notation: 'stdin',
+}));
 // A stand-in for Claude: a "double the number" problem in Python (so the real judge can build the tests)
 const rewriteOk = (draft) => ({
   language: 'python',
@@ -25,9 +32,14 @@ const rewriteOk = (draft) => ({
   tags: ['Math', 'warm up'],
   sampleInputs: ['3', '10\n'],
   sampleExplanation: '3 doubled is 6.',
+  exampleInputs: ['4', '0\n'],
+  multipleAnswers: false,
   solutionCpp: 'print(int(input())*2)',
   generatorCpp: 'i=int(input())\nprint(i*7)',
+  smallGeneratorCpp: 'i=int(input())\nprint(i)',
 });
+// A stand-in for the separate brute-force call
+const brute = vi.fn(async () => ({ language: 'python', bruteCpp: 'x=int(input())\nprint(sum(2 for _ in range(x)))' }));
 
 describe('remix: picking questions', () => {
   it('shapes the difficulty like a weekly round', () => {
@@ -57,7 +69,7 @@ describe('remix: building a contest', () => {
       if (calls === 2) throw new Error('the generated solution does not compile');
       return rewriteOk(draft);
     });
-    const out = await remixContests({ contests: ['weekly-contest-1', 'weekly-contest-2'], count: 4, userId: host.user.id }, { fetchContest, fetchDraft, rewrite, rng: () => 0.3 });
+    const out = await remixContests({ contests: ['weekly-contest-1', 'weekly-contest-2'], count: 4, userId: host.user.id }, { fetchContest, fetchDraft, rewrite, brute, rng: () => 0.3 });
 
     expect(out.poolSize).toBe(8);
     expect(out.problems).toHaveLength(4);
@@ -84,7 +96,7 @@ describe('remix: building a contest', () => {
 
   it('never builds more problems than asked for, and stops early when the API is unusable', async () => {
     const before = await Problem.countDocuments({ author: host.user.id });
-    const out = await remixContests({ contests: ['c1', 'c2'], count: 2, userId: host.user.id }, { fetchContest, fetchDraft, rewrite: async (d) => rewriteOk(d) });
+    const out = await remixContests({ contests: ['c1', 'c2'], count: 2, userId: host.user.id }, { fetchContest, fetchDraft, brute, rewrite: async (d) => rewriteOk(d) });
     expect(out.problems).toHaveLength(2);
     expect(await Problem.countDocuments({ author: host.user.id })).toBe(before + 2);
 
@@ -92,7 +104,7 @@ describe('remix: building a contest', () => {
     const noKey = vi.fn(async () => {
       throw new RemixError('Rewriting needs Claude API access on the server');
     });
-    await expect(remixContests({ contests: ['c1', 'c2'], count: 3, userId: host.user.id }, { fetchContest, fetchDraft, rewrite: noKey })).rejects.toThrow(/Claude API access/);
+    await expect(remixContests({ contests: ['c1', 'c2'], count: 3, userId: host.user.id }, { fetchContest, fetchDraft, brute, rewrite: noKey })).rejects.toThrow(/Claude API access/);
     expect(noKey.mock.calls.length).toBeLessThanOrEqual(3); // no retrying every backup
   });
 
@@ -154,13 +166,13 @@ describe('remix: LeetCode, Codeforces and CodeChef contests', () => {
     const used = [];
     const out = await remixContests(
       { contests, count: 2, userId: host.user.id, picks, poolSize: plan.poolSize },
-      { fetchDraft: async (q) => (used.push(q), fetchDraft(q)), rewrite: async (d) => rewriteOk(d) },
+      { fetchDraft: async (q) => (used.push(q), fetchDraft(q)), brute, rewrite: async (d) => rewriteOk(d) },
     );
     expect(out.problems).toHaveLength(2);
     expect(used.filter((q) => q.site === 'codeforces').every((q) => q.statement)).toBe(true);
 
     const onlyCf = plan.picks.filter((q) => q.site === 'codeforces');
-    await expect(remixContests({ contests, count: 2, userId: host.user.id, picks: onlyCf }, { fetchDraft, rewrite: async (d) => rewriteOk(d) })).rejects.toThrow(/Paste the statement/);
+    await expect(remixContests({ contests, count: 2, userId: host.user.id, picks: onlyCf }, { fetchDraft, brute, rewrite: async (d) => rewriteOk(d) })).rejects.toThrow(/Paste the statement/);
   });
 
   it('accepts validated picks only', async () => {

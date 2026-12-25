@@ -346,6 +346,7 @@ async function fetchCodeforcesContest(contestId) {
       title: `${p.contestId}${p.index}. ${p.name}`,
       difficulty: p.rating ? cfDifficulty(p.rating) : cfIndexDifficulty(p.index),
       url: `https://codeforces.com/contest/${p.contestId}/problem/${p.index}`,
+      tags: (p.tags ?? []).map((t) => String(t).toLowerCase()).slice(0, 8), // the only site whose contest data has topic tags
       needsStatement: true, // Codeforces blocks servers from its statement pages: the host pastes it
     }));
 }
@@ -404,7 +405,8 @@ export async function fetchQuestionDraft(q) {
   if (q.site === 'codeforces') {
     const statement = String(q.statement ?? '').trim();
     if (statement.length < 40) throw new ImportError(`paste the statement of Codeforces ${q.ref.contestId}${q.ref.index} (Codeforces doesn't let servers download it)`);
-    return { title: q.title, difficulty: q.difficulty, description: statement, constraints: '', samples: [], notation: 'stdin' };
+    const samples = (q.examples ?? []).filter((e) => e.input.trim() && e.output.trim()).map((e) => ({ input: e.input, output: e.output }));
+    return { title: q.title, difficulty: q.difficulty, description: statement, constraints: '', samples, notation: 'stdin' };
   }
   throw new ImportError(`Unknown site "${q.site}"`);
 }

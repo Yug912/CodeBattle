@@ -82,12 +82,14 @@ function toEditView(p) {
     referenceSolution: p.referenceSolution ?? null,
     generator: p.generator ?? null,
     remixedFrom: p.remixedFrom ?? null, // host-only: the LeetCode problem a remix was made from
+    aiChecks: p.aiChecks ?? null, // host-only: the checks the server ran on an AI-made problem
+    hostCheck: p.hostCheck?.at ? { by: p.hostCheck.by, at: p.hostCheck.at } : null, // host-only: "I've checked this"
     updatedAt: p.updatedAt,
   };
 }
 
 async function loadOwned(slug, userId) {
-  const p = await Problem.findOne({ slug }).select('+hiddenTests +referenceSolution +generator +remixedFrom');
+  const p = await Problem.findOne({ slug }).select('+hiddenTests +referenceSolution +generator +remixedFrom +aiChecks +hostCheck');
   if (!p || !p.author) throw notFound('Challenge not found');
   if (p.author.toString() !== userId) throw forbidden('Only the author can edit this challenge');
   return p;
@@ -132,6 +134,37 @@ export async function myChallenges(req, res) {
   });
 }
 
+/** What the host's check covers: statement, samples, tests, limits and the reference solution */
+const contentKey = (p) =>
+  JSON.stringify([
+    p.title, p.description, p.inputFormat, p.outputFormat, p.constraints,
+    (p.samples ?? []).map(({ input, output, explanation }) => [input, output, explanation ?? '']),
+    (p.hiddenTests ?? []).map(({ input, output }) => [input, output]),
+    p.timeLimitMs, p.memoryLimitMb, p.referenceSolution?.language ?? null, p.referenceSolution?.code ?? null,
+  ]);
+
+/** POST /challenges/:slug/host-check: the author confirms they checked this (AI-made) problem */
+export async function hostCheckChallenge(req, res) {
+  const p = await loadOwned(req.params.slug, req.user.id);
+  p.set('hostCheck', { by: req.user.id, at: new Date() });
+  await p.save();
+  res.json({ challenge: toEditView(p) });
+}
+
+export const aiStatusSchema = z.object({
+  slugs: z.string().max(2000).transform((s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 20)),
+});
+
+/** GET /challenges/ai-status?slugs=a,b: for the caller's own AI-made problems, the checks, host check and source */
+export async function aiStatus(req, res) {
+  const docs = await Problem.find({ slug: { $in: req.valid.query.slugs }, author: req.user.id, aiChecks: { $exists: true } }).select('+aiChecks +hostCheck +remixedFrom slug title');
+  res.json({
+    problems: Object.fromEntries(
+      docs.map((d) => [d.slug, { title: d.title, checks: d.aiChecks, hostCheck: d.hostCheck?.at ? { at: d.hostCheck.at } : null, source: d.remixedFrom ?? null }]),
+    ),
+  });
+}
+
 export async function getChallenge(req, res) {
   const p = await loadOwned(req.params.slug, req.user.id);
   res.json({ challenge: toEditView(p) });
@@ -153,7 +186,12 @@ export async function updateChallenge(req, res) {
       throw conflict(`Tests and limits are locked: used by a contest that has started ("${started[0].title}")`);
     }
   }
+  const solutionChanged = (doc.referenceSolution?.code ?? '') !== (p.referenceSolution?.code ?? '');
+  const before = contentKey(p);
   p.set(doc);
+  if (solutionChanged) p.set('dryRunPool', undefined);
+  // any change to what solvers get (statement, samples, tests, limits) or to the solution needs a fresh check
+  if (contentKey(p) !== before) p.set('hostCheck', undefined);
   await p.save();
   res.json({ challenge: toEditView(p) });
 }

@@ -32,6 +32,12 @@ const problemSchema = new mongoose.Schema(
     remixedFrom: { type: { site: String, url: String, title: String, contest: String, _id: false }, select: false },
     // author's test generator (prints one random input for test number i), kept so tests can be regenerated
     generator: { type: { language: String, code: String, _id: false }, select: false },
+    // AI-made (remixed) problems: the checks our server and judge actually ran before the problem was offered. Host-only
+    aiChecks: { type: mongoose.Schema.Types.Mixed, select: false, default: undefined },
+    // small inputs (≤ 80 chars, output ≤ 40) for contest Dry Runs, outputs from the verified solution. Never shown to solvers
+    dryRunPool: { type: [{ input: String, output: String, _id: false }], select: false, default: undefined },
+    // the author confirmed they checked an AI-made problem; cleared by any later change to its content. Host-only
+    hostCheck: { type: { by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: Date, _id: false }, select: false, default: undefined },
     // where an imported problem came from (attribution): { site, url, title }
     source: { type: { site: String, url: String, title: String, _id: false }, default: undefined },
   },
