@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { toLocalInput } from '../../lib/format';
@@ -6,6 +6,10 @@ import { useToast } from '../../context/ToastContext';
 import DifficultyBadge from '../../components/DifficultyBadge';
 import Spinner from '../../components/Spinner';
 import RemixPanel, { POINTS } from '../../components/RemixPanel';
+import ContestAssistant from '../../components/ContestAssistant';
+import AiLabel from '../../components/AiLabel';
+import AiChecks from '../../components/AiChecks';
+import DryRunSettings, { DRY_RUN_DEFAULTS, dryRunShortfall } from '../../components/DryRunSettings';
 import { ChevronDown, ChevronUp, ShieldCheck, X } from 'lucide-react';
 import { usePageTitle } from '../../hooks/usePageTitle';
 
@@ -31,6 +35,58 @@ export default function ContestEditor() {
   const [pool, setPool] = useState([]); // problems the host may use
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const [dryCounts, setDryCounts] = useState({}); // small hidden tests per problem, from the server
+  const [session, setSession] = useState(null); // saved remix session (Contest Assistant), if any
+  const [ai, setAi] = useState({}); // slug → { checks, hostCheck, source } for the host's AI-made problems
+  const [unchecked, setUnchecked] = useState(null); // AI-made problems not checked yet, while asking before save
+  const added = useRef(new Set()); // remixed problems already put in the list (so removing one by hand sticks)
+  const NEW_KEY = 'remixSession:new';
+
+  // the remix session: this contest's latest, or (new contest) the one started on this page before
+  useEffect(() => {
+    let off = false;
+    const load = editing
+      ? api.findRemixSession(slug).then((r) => r.session)
+      : localStorage.getItem(NEW_KEY)
+        ? api.remixSession(localStorage.getItem(NEW_KEY)).then((r) => (r.session.contestSlug ? null : r.session))
+        : Promise.resolve(null);
+    load.then((s) => !off && setSession(s)).catch(() => localStorage.removeItem(NEW_KEY));
+    return () => {
+      off = true;
+    };
+  }, [editing, slug]);
+  useEffect(() => {
+    if (editing) return;
+    if (session) localStorage.setItem(NEW_KEY, session.id);
+    else localStorage.removeItem(NEW_KEY);
+  }, [editing, session?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // while the server works in the background, poll the session
+  const working = session?.build?.status === 'running';
+  useEffect(() => {
+    if (!working) return undefined;
+    const t = setInterval(() => {
+      api.remixSession(session.id).then((r) => setSession(r.session)).catch(() => {});
+    }, 3000);
+    return () => clearInterval(t);
+  }, [working, session?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // problems the first build made go into the list once (they're the host's unlisted challenges)
+  useEffect(() => {
+    if (!session || !form) return;
+    const fresh = session.pool.filter((it) => it.state === 'in_use' && it.problemSlug && session.built?.[it.problemSlug] && !added.current.has(it.problemSlug));
+    if (!fresh.length) return;
+    fresh.forEach((it) => added.current.add(it.problemSlug));
+    const missing = fresh.filter((it) => !form.problems.some((p) => p.slug === it.problemSlug));
+    if (missing.length) addRemixed(missing.map((it) => ({ slug: it.problemSlug, ...session.built[it.problemSlug] })));
+  }, [session, form]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // host-only labels for AI-made problems in the list
+  const slugKey = form?.problems.map((p) => p.slug).join(',') ?? '';
+  useEffect(() => {
+    if (!slugKey) return setAi({});
+    api.aiStatus(slugKey.split(',')).then((r) => setAi(r.problems)).catch(() => {});
+  }, [slugKey, session]);
 
   useEffect(() => {
     Promise.all([api.myChallenges(), api.problems()])
@@ -47,7 +103,7 @@ export default function ContestEditor() {
     if (!editing) {
       const start = new Date(Date.now() + 15 * 60_000);
       start.setSeconds(0, 0);
-      setForm({ title: '', description: '', startsAt: toLocalInput(start), durationMinutes: 120, visibility: 'public', proctored: true, maxWarnings: 3, problems: [] });
+      setForm({ title: '', description: '', startsAt: toLocalInput(start), durationMinutes: 120, visibility: 'public', proctored: true, maxWarnings: 3, problems: [], dryRun: DRY_RUN_DEFAULTS, dryRunInputs: [] });
       return;
     }
     api
@@ -64,6 +120,8 @@ export default function ContestEditor() {
           proctored: !!c.proctored,
           maxWarnings: c.maxWarnings ?? 3,
           problems: (c.problems ?? []).map((p) => ({ slug: p.slug, title: p.title, difficulty: p.difficulty, points: p.points })),
+          dryRun: { ...DRY_RUN_DEFAULTS, ...c.dryRun },
+          dryRunInputs: (c.dryRunInputs ?? []).map((h) => ({ slug: h.slug, input: h.input ?? '', output: h.output ?? '' })),
         });
       })
       .catch((e) => {
@@ -77,6 +135,7 @@ export default function ContestEditor() {
 
   if (!form) return <Spinner full label="Loading…" />;
   const running = status === 'running';
+  const showAssistant = !!session && session.pool.some((it) => ['in_use', 'offered', 'rejected'].includes(it.state));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const total = form.problems.reduce((n, p) => n + Number(p.points || 0), 0);
   const presets = DURATIONS.some(([m]) => m === Number(form.durationMinutes));
@@ -88,6 +147,18 @@ export default function ContestEditor() {
     setForm((f) => ({ ...f, problems: [...f.problems, ...ps.map((p) => ({ slug: p.slug, title: p.title, difficulty: p.difficulty, points: POINTS[p.difficulty] ?? 100 }))].slice(0, 10) }));
   };
   const remove = (i) => setForm((f) => ({ ...f, problems: f.problems.filter((_, j) => j !== i) }));
+  // Contest Assistant: "Use this" swaps the new problem in where the old one was (or adds it)
+  const useRemixed = ({ add: p, remove: old }) => {
+    added.current.add(p.slug);
+    setPool((pl) => [{ ...p, mine: true, visibility: 'unlisted' }, ...pl.filter((x) => x.slug !== p.slug)]);
+    setForm((f) => {
+      const row = { slug: p.slug, title: p.title, difficulty: p.difficulty, points: POINTS[p.difficulty] ?? 100 };
+      const i = old ? f.problems.findIndex((x) => x.slug === old) : -1;
+      if (i >= 0) return { ...f, problems: f.problems.map((x, j) => (j === i ? { ...row, points: x.points } : x)) };
+      return { ...f, problems: [...f.problems, row].slice(0, 10) };
+    });
+  };
+  const renamed = (p) => setForm((f) => ({ ...f, problems: f.problems.map((x) => (x.slug === p.slug ? { ...x, title: p.title } : x)) }));
   const move = (i, d) =>
     setForm((f) => {
       const ps = [...f.problems];
@@ -98,20 +169,36 @@ export default function ContestEditor() {
     });
   const setPoints = (i) => (e) => setForm((f) => ({ ...f, problems: f.problems.map((p, j) => (j === i ? { ...p, points: e.target.value } : p)) }));
 
-  async function save(e) {
-    e.preventDefault();
+  async function save(e, { force = false } = {}) {
+    e?.preventDefault();
     if (!form.problems.length) return toast.warning('Add at least one problem');
+    const notChecked = running ? [] : form.problems.filter((p) => ai[p.slug] && !ai[p.slug].hostCheck);
+    if (notChecked.length && !force) return setUnchecked(notChecked);
+    setUnchecked(null);
+    const short = running ? [] : dryRunShortfall(form.dryRun, form.dryRunInputs, form.problems, dryCounts);
+    if (short.length) {
+      return toast.warning(`Dry Run needs at least ${short[0].need} small inputs per problem. Add your own inputs for: ${short.map((p) => `${p.title ?? p.slug} (has ${p.have})`).join(', ')}.`);
+    }
     setSaving(true);
     const startsAt = new Date(form.startsAt).toISOString();
     const problems = form.problems.map((p) => ({ slug: p.slug, points: Number(p.points) }));
+    const dryRun = { ...form.dryRun, codeShare: Number(form.dryRun.codeShare), timerSec: Number(form.dryRun.timerSec) };
+    const dryRunInputs = form.dryRunInputs
+      .filter((h) => h.input.trim() && form.problems.some((p) => p.slug === h.slug))
+      .map((h) => ({ slug: h.slug, input: h.input, ...(h.output?.trim() && { output: h.output }) }));
     try {
       let contest;
       if (!editing) {
-        ({ contest } = await api.createContest({ ...form, startsAt, problems, durationMinutes: Number(form.durationMinutes), maxWarnings: Number(form.maxWarnings) }));
+        ({ contest } = await api.createContest({ ...form, dryRun, dryRunInputs, startsAt, problems, durationMinutes: Number(form.durationMinutes), maxWarnings: Number(form.maxWarnings) }));
       } else if (running) {
         ({ contest } = await api.updateContest(slug, { title: form.title, description: form.description, durationMinutes: Number(form.durationMinutes) }));
       } else {
-        ({ contest } = await api.updateContest(slug, { ...form, startsAt, problems, durationMinutes: Number(form.durationMinutes), maxWarnings: Number(form.maxWarnings) }));
+        ({ contest } = await api.updateContest(slug, { ...form, dryRun, dryRunInputs, startsAt, problems, durationMinutes: Number(form.durationMinutes), maxWarnings: Number(form.maxWarnings) }));
+      }
+      if (session && !session.contestSlug) {
+        // link the remix to its contest, so the assistant locks once the contest starts
+        await api.linkRemixSession(session.id, contest.slug).catch(() => {});
+        localStorage.removeItem(NEW_KEY);
       }
       toast.success(editing ? 'Contest updated' : 'Contest created');
       navigate(`/contests/${contest.slug}`);
@@ -189,9 +276,20 @@ export default function ContestEditor() {
             </label>
           )}
         </div>
+        <DryRunSettings
+          dryRun={form.dryRun}
+          inputs={form.dryRunInputs}
+          problems={form.problems}
+          counts={dryCounts}
+          onCounts={setDryCounts}
+          onChange={(dryRun) => setForm((f) => ({ ...f, dryRun }))}
+          onInputs={(dryRunInputs) => setForm((f) => ({ ...f, dryRunInputs }))}
+          disabled={running}
+        />
       </section>
 
-      <section className="card space-y-4">
+      <section className={`card ${showAssistant ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : ''}`}>
+      <div className="min-w-0 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Problems ({form.problems.length}/10)</h2>
           <span className="text-sm text-zinc-400">Total {total} pts</span>
@@ -202,6 +300,11 @@ export default function ContestEditor() {
             <li key={p.slug} className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800 px-3 py-2">
               <span className="w-8 font-mono text-zinc-500">P{i + 1}</span>
               <span className="min-w-0 flex-1 truncate">{p.title}</span>
+              {ai[p.slug] && (
+                <Link to={`/challenges/${p.slug}/edit`} target="_blank" title="Open to check it">
+                  <AiLabel checked={!!ai[p.slug].hostCheck} />
+                </Link>
+              )}
               {p.difficulty && <DifficultyBadge difficulty={p.difficulty} />}
               <label className="flex items-center gap-1 text-xs text-zinc-400">
                 <input type="number" min={1} max={1000} className="input w-20 py-1" value={p.points} onChange={setPoints(i)} disabled={running} aria-label={`Points for P${i + 1}`} />
@@ -214,11 +317,17 @@ export default function ContestEditor() {
                   <button type="button" onClick={() => remove(i)} className="ml-1 rounded p-1 text-rose-400 hover:bg-rose-500/10" aria-label="Remove"><X size={15} /></button>
                 </span>
               )}
+              {ai[p.slug] && (
+                <details className="w-full pl-11 text-xs text-zinc-500">
+                  <summary className="cursor-pointer">Checks that passed{ai[p.slug].source ? ` · made from “${ai[p.slug].source.title}”` : ''}</summary>
+                  <AiChecks checks={ai[p.slug].checks} className="mt-1" />
+                </details>
+              )}
             </li>
           ))}
         </ol>
 
-        {!running && <RemixPanel room={10 - form.problems.length} onAdd={addRemixed} />}
+        {(!running || session) && <RemixPanel room={10 - form.problems.length} session={session} onSession={setSession} contestSlug={editing ? slug : undefined} />}
 
         {!running && form.problems.length < 10 && (
           <div className="border-t border-zinc-800 pt-4">
@@ -239,7 +348,40 @@ export default function ContestEditor() {
             </ul>
           </div>
         )}
+      </div>
+        {showAssistant && (
+          <ContestAssistant session={session} onSession={setSession} problems={form.problems} onUse={useRemixed} onUpdated={renamed} locked={running} />
+        )}
       </section>
+
+      {unchecked && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="unchecked-title">
+          <div className="card w-full max-w-md space-y-3" data-testid="unchecked-dialog">
+            <h2 id="unchecked-title" className="font-semibold">Some AI-made problems aren’t checked yet</h2>
+            <p className="text-sm text-zinc-400">You haven’t marked these as checked. AI can make mistakes, so please read each one before the contest starts.</p>
+            <ul className="space-y-1 text-sm">
+              {unchecked.map((p) => (
+                <li key={p.slug}>
+                  <Link to={`/challenges/${p.slug}/edit`} target="_blank" className="text-sky-300 underline">{p.title} ↗</Link>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  window.open(`/challenges/${unchecked[0].slug}/edit`, '_blank', 'noopener');
+                  setUnchecked(null);
+                }}
+              >
+                Review now
+              </button>
+              <button type="button" className="btn-secondary" onClick={() => save(null, { force: true })} disabled={saving}>Publish anyway</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="sticky bottom-0 -mx-4 flex gap-3 border-t border-zinc-800 bg-zinc-950/90 px-4 py-3 backdrop-blur">
         <button className="btn-primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create contest'}</button>

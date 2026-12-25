@@ -3,11 +3,11 @@
 Real-time 1v1 competitive coding. Two players get the same problem, write code in the browser, and the first to pass every hidden test case wins.
 
 **Features:** register/login · practice mode · Monaco editor (Python, JavaScript, C++, Java) · sandboxed Docker judge ·
-quick match + private rooms + chat · live battle with timer and opponent progress · reconnect + forfeit rules ·
+**fair quick match** (paired by rating: ±100, widening by 50 every 5 s) + **CPU opponent** after 30 s with nobody around (clearly labelled BOT, unranked) + private rooms + chat · live battle with timer and opponent progress · reconnect + forfeit rules ·
 Elo ratings · leaderboard · profiles with rating chart · confetti + sounds · mobile layout ·
 **HackerRank-style challenges & contests**: anyone can write problems (with a reference-solution checker, **ZIP test-case import/export** and **automatic test generation** from a generator program + your accepted solution) and host timed contests with
-partial credit, a live leaderboard and **proctored mode** (full screen enforced, 3 warnings and you're out, no copy/paste) ·
-**recruiter assessments** (invite link, per-candidate timer, ranked results, code review) · **import problems from LeetCode/Codeforces links** · **remix 2–4 LeetCode / Codeforces / CodeChef contests** into one new contest (random questions, renamed and reworded by AI, tests built by the judge and downloadable as ZIP; needs `ADAPTION_API_KEY` (Adaption Labs) or `ANTHROPIC_API_KEY` (Claude)) ·
+partial credit, a live leaderboard, **proctored mode** (full screen enforced, 3 warnings and you're out, no copy/paste) and optional **Dry Run** (passing every test gives e.g. 70%; the rest comes from working out the output of 2 small inputs by hand against a server timer) ·
+**recruiter assessments** (invite link, per-candidate timer, ranked results, code review) · **import problems from LeetCode/Codeforces links** · **remix 2–4 LeetCode / Codeforces / CodeChef contests** into one new contest (random questions, renamed and reworded by AI; each one checked against the original examples and a separately written brute force before it's offered; saved and built in the background, with a **Contest Assistant** chat to replace problems, retell a story or see what's left, and an "AI-made: not checked by you yet" label until the host checks each one; tests built by the judge and downloadable as ZIP; needs `ADAPTION_API_KEY` (Adaption Labs) or `ANTHROPIC_API_KEY` (Claude)) ·
 **257 official problems** (each verified solvable; 177 in Practice, 80 reserved for the next 20 weekly contests) · **automatic Weekly Contest every Sunday** (problems join Practice afterwards) · **C++ is the default language** · interactive practice (filters, progress, run samples, resizable editor, ⌘K search).
 
 All 7 days of the plan are done (see `prompts/`). Screenshots are in `screenshots/`.
@@ -86,12 +86,12 @@ cd ../client && cp .env.example .env && npm install && npm run dev   # http://lo
 
 | Suite | Command | Count |
 |---|---|---|
-| API + judge + challenges + contests + proctoring + assessments + import + weekly | `cd backend && npm test` | 126 |
+| API + judge + challenges + contests + proctoring + assessments + import + weekly + Dry Run + remix checks + remix sessions + Contest Assistant | `cd backend && npm test` | 170 |
 | Every official problem is solvable | `cd backend && npm run verify:problems` | 257 problems |
 | Judge in the Docker sandbox | `cd backend && npm run test:docker` | 18 |
 | Judge smoke, all 4 languages | `cd backend && JUDGE_MODE=docker npm run judge:smoke` | 21 checks |
-| Realtime | `cd frontend/realtime && npm test` | 20 |
-| Client | `cd frontend/client && npm test` | 49 |
+| Realtime | `cd frontend/realtime && npm test` | 48 |
+| Client | `cd frontend/client && npm test` | 72 |
 | Full-stack two-player script | `cd frontend/realtime && npm run test:e2e` (API + realtime running) | 31 checks |
 
 The API tests need a MongoDB at `127.0.0.1:27017` (or set `TEST_MONGO_URI`). They use their own `codebattle_test` database and drop it afterwards.

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import AiLabel from '../components/AiLabel';
+import AiChecks from '../components/AiChecks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { api } from '../lib/api';
@@ -92,6 +94,7 @@ export default function ChallengeEditor() {
   const [genOpen, setGenOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState(null); // { tests, skipped, duplicates, maxTimeMs } | { compileError, stage }
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     if (!editing) return;
@@ -321,12 +324,52 @@ export default function ChallengeEditor() {
 
   const errorList = Object.entries(errors);
 
+  /** "I've checked this": the host confirms they read the AI-made problem (any later save that changes it resets this) */
+  async function markChecked() {
+    setChecking(true);
+    try {
+      const { challenge } = await api.hostCheck(slug);
+      setForm((f) => ({ ...f, hostCheck: challenge.hostCheck }));
+      toast.success('Marked as checked by you');
+    } catch (e2) {
+      toast.error(e2.message);
+    } finally {
+      setChecking(false);
+    }
+  }
+
   return (
     <form onSubmit={save} className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div className="flex flex-wrap items-center gap-3">
         <Link to="/challenges" className="text-sm text-zinc-400 hover:text-white">← My challenges</Link>
         <h1 className="w-full text-2xl font-bold">{editing ? 'Edit challenge' : 'Create a challenge'}</h1>
       </div>
+
+      {editing && form.aiChecks && (
+        <section className={`space-y-2 rounded-lg border p-4 ${form.hostCheck ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'}`} data-testid="ai-review">
+          <div className="flex flex-wrap items-center gap-2">
+            <AiLabel checked={!!form.hostCheck} />
+            {form.remixedFrom?.url && (
+              <span className="text-xs text-zinc-400">
+                Made from{' '}
+                <a href={form.remixedFrom.url} target="_blank" rel="noreferrer" className="text-sky-300 underline">“{form.remixedFrom.title}” ↗</a>
+                {form.remixedFrom.contest ? ` (${form.remixedFrom.contest})` : ''}. Only you see this.
+              </span>
+            )}
+          </div>
+          <AiChecks checks={form.aiChecks} />
+          {form.hostCheck ? (
+            <p className="text-xs text-zinc-400">You checked this on {new Date(form.hostCheck.at).toLocaleString()}. Saving a change to the statement, samples, tests, limits or solution resets it.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="btn-secondary py-1.5 text-sm" onClick={markChecked} disabled={checking}>
+                {checking ? 'Saving…' : 'I’ve checked this'}
+              </button>
+              <span className="text-xs text-zinc-400">AI wrote this problem and can make mistakes. Read the statement, samples and solution first.</span>
+            </div>
+          )}
+        </section>
+      )}
 
       {errorList.length > 0 && (
         <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
