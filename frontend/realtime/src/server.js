@@ -43,7 +43,12 @@ export function createRealtimeServer(overrides = {}) {
     });
   }
 
-  const state = { presence: new Presence(), rooms: new RoomStore(), queue: new MatchQueue() };
+  const queue = new MatchQueue({
+    rangeStart: config.queueRangeStart,
+    rangeStep: config.queueRangeStep,
+    rangeEveryMs: config.queueRangeEverySec * 1000,
+  });
+  const state = { presence: new Presence(), rooms: new RoomStore(), queue };
 
   // Coalesce bursts: at most one contest:update per contest every 500 ms
   const pendingContest = new Map();
@@ -115,13 +120,17 @@ export function createRealtimeServer(overrides = {}) {
     connectionStateRecovery: { maxDisconnectionDuration: 2 * 60 * 1000, skipMiddlewares: false },
   });
   io.use(socketAuth);
-  registerHandlers(io, state);
+  const handlers = registerHandlers(io, state);
 
   return {
     httpServer,
     io,
     state,
     listen: (port = config.port) => new Promise((r) => httpServer.listen(port, () => r(httpServer.address().port))),
-    close: () => new Promise((r) => io.close(() => r())),
+    close: () =>
+      new Promise((r) => {
+        handlers.stop(); // matchmaking timer
+        io.close(() => r());
+      }),
   };
 }

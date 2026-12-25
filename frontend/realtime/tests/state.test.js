@@ -111,3 +111,61 @@ describe('Presence', () => {
     expect(p.list()).toEqual([]);
   });
 });
+
+describe('MatchQueue: fair matchmaking by rating', () => {
+  const P = (userId, rating) => ({ userId, username: userId, rating });
+  const T0 = 1_000_000;
+
+  it('matches close ratings at once', () => {
+    const q = new MatchQueue();
+    expect(q.enqueue(P('a', 1200), 'any', T0)).toEqual({ position: 1 });
+    expect(q.statusOf(q.get('a'), T0)).toEqual({ rating: 1200, min: 1100, max: 1300 });
+    const m = q.enqueue(P('b', 1290), 'any', T0 + 100);
+    expect(m.match.map((p) => p.userId)).toEqual(['a', 'b']);
+  });
+
+  it('far ratings wait, ranges widen by 50 every 5 s, then they match', () => {
+    const q = new MatchQueue();
+    q.enqueue(P('a', 1200), 'any', T0);
+    expect(q.enqueue(P('b', 1500), 'any', T0)).toEqual({ position: 2 }); // gap 300 > 100
+    expect(q.tick(T0 + 19_999)).toEqual([]); // ranges are 250
+    expect(q.statusOf(q.get('a'), T0 + 10_000)).toEqual({ rating: 1200, min: 1000, max: 1400 });
+    const [m] = q.tick(T0 + 20_000); // ranges are 300
+    expect(m.match.map((p) => p.userId).sort()).toEqual(['a', 'b']);
+    expect(q.entries).toHaveLength(0);
+  });
+
+  it("the gap must fit BOTH players' ranges", () => {
+    const q = new MatchQueue();
+    q.enqueue(P('veteran', 1200), 'any', T0);
+    // the veteran has waited 60 s (range 700), the newcomer just joined (range 100)
+    expect(q.enqueue(P('new', 1500), 'any', T0 + 60_000)).toEqual({ position: 2 });
+    expect(q.tick(T0 + 60_000 + 19_999)).toEqual([]);
+    expect(q.tick(T0 + 60_000 + 20_000)).toHaveLength(1); // newcomer's range reached 300
+  });
+
+  it('picks the closest rating, then the longest wait', () => {
+    // candidates are > 100 apart, so they can't match each other
+    const q = new MatchQueue();
+    q.enqueue(P('far', 1110), 'any', T0);
+    q.enqueue(P('close', 1260), 'any', T0 + 1000);
+    expect(q.enqueue(P('me', 1200), 'any', T0 + 2000).match[0].userId).toBe('close'); // 60 away beats 90, despite waiting less
+
+    const t = new MatchQueue();
+    t.enqueue(P('late', 1260), 'any', T0 + 1000);
+    t.enqueue(P('early', 1140), 'any', T0);
+    expect(t.enqueue(P('me', 1200), 'any', T0 + 2000).match[0].userId).toBe('early'); // both 60 away: longest wait wins
+  });
+
+  it('respects difficulty even when ratings are equal', () => {
+    const q = new MatchQueue();
+    q.enqueue(P('a', 1200), 'hard', T0);
+    expect(q.enqueue(P('b', 1200), 'easy', T0 + 1)).toEqual({ position: 2 });
+    expect(q.tick(T0 + 600_000)).toEqual([]); // huge ranges never override difficulty
+    const m = q.enqueue(P('c', 1200), 'easy', T0 + 600_000);
+    expect(m.match[0].userId).toBe('b'); // a waited longer but wants hard
+    expect(m.difficulty).toBe('easy');
+    const m2 = q.enqueue(P('d', 1210), 'any', T0 + 600_000);
+    expect(m2).toMatchObject({ difficulty: 'hard' });
+  });
+});

@@ -6,6 +6,7 @@
  */
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { createBots, isBot } from './bot.js';
 
 const roomChannel = (id) => `room:${id}`;
 
@@ -24,8 +25,10 @@ export function createBattle(io, { rooms }) {
     return res.json();
   }
 
+  const bots = createBots({ battle: { onSubmission: (...args) => onSubmission(...args) }, api });
+
   async function pickProblem(room) {
-    const exclude = room.players.map((p) => p.userId).join(',');
+    const exclude = room.players.filter((p) => !isBot(p)).map((p) => p.userId).join(',');
     try {
       const { problem } = await api(`/problems/random?difficulty=${room.difficulty}&excludeSolvedBy=${exclude}`);
       return problem.slug;
@@ -82,6 +85,7 @@ export function createBattle(io, { rooms }) {
       startedAt: room.startedAt,
       durationSec: room.durationSec,
     });
+    bots.onStart(room).catch((err) => logger.error({ err: err.message, roomId: room.id }, 'bot failed to start'));
   }
 
   function endByTimeout(room) {
@@ -105,26 +109,34 @@ export function createBattle(io, { rooms }) {
     room.endReason = reason;
     clearTimeout(room.endTimer);
     room.players.forEach((p) => clearTimeout(p.graceTimer));
+    bots.clear(room);
     rooms.finish(room, config.finishedRoomTtlMs);
     logger.info({ roomId: room.id, winnerId, reason }, 'battle ended');
     emitRoom(room);
     toRoom(room).emit('battle:end', { roomId: room.id, winnerId, reason, progress: room.progress });
 
     // Record the match through the API (fire and forget, retried once)
+    const bot = room.players.find(isBot);
     const body = {
       roomId: room.id,
       problemSlug: room.problemSlug,
-      players: room.players.map((p) => p.userId),
-      winnerId,
+      // CPU opponent: only the human is a player (the API takes user ids); the bot and who won are stored apart
+      players: room.players.filter((p) => !isBot(p)).map((p) => p.userId),
+      winnerId: bot && winnerId === bot.userId ? null : winnerId,
       reason,
       startedAt: room.startedAt,
       endedAt: room.endedAt,
       progress: room.progress,
+      ...(bot && { bot: { username: bot.username, rating: bot.rating }, botWon: winnerId === bot.userId }),
     };
     api('/internal/matches', { method: 'POST', body })
       .catch(() => new Promise((r) => setTimeout(r, 2000)).then(() => api('/internal/matches', { method: 'POST', body })))
       .then(({ match }) => {
-        // Day 4: push the Elo result so the result modal can show "+16"
+        // Day 4: push the Elo result so the result modal can show "+16" (bot matches are unranked: id only)
+        if (bot && match?.id) {
+          room.matchId = match.id;
+          return toRoom(room).emit('battle:rated', { roomId: room.id, matchId: match.id, ratingChanges: {}, unranked: true });
+        }
         if (!match?.ratingChanges) return;
         room.ratingChanges = match.ratingChanges;
         room.matchId = match.id;
@@ -173,5 +185,5 @@ export function createBattle(io, { rooms }) {
     emitRoom(room);
   }
 
-  return { emitRoom, cancelCountdown, maybeStartCountdown, onSubmission, forfeit, markConnected, markDisconnected, end };
+  return { emitRoom, cancelCountdown, maybeStartCountdown, onSubmission, forfeit, markConnected, markDisconnected, end, bots };
 }

@@ -53,7 +53,13 @@ export class RoomStore {
     if (current && current.id !== room.id) throw new RoomError('Leave your current room first');
     if (room.status !== 'waiting') throw new RoomError('Battle already started');
     if (room.players.length >= MAX_PLAYERS) throw new RoomError('Room is full');
-    room.players.push({ userId: user.userId, username: user.username, ready: false, connected: true });
+    room.players.push({
+      userId: user.userId,
+      username: user.username,
+      ready: false,
+      connected: true,
+      ...(user.isBot && { isBot: true, rating: user.rating }),
+    });
     this.userRoom.set(user.userId, room.id);
     return room;
   }
@@ -70,6 +76,13 @@ export class RoomStore {
       return null;
     }
     if (room.status === 'finished') return room;
+    // Only a CPU opponent left: it must not become host or keep the room alive
+    if (room.players.every((p) => p.isBot)) {
+      for (const p of room.players) this.userRoom.delete(p.userId);
+      clearInterval(room.countdownTimer);
+      this.rooms.delete(room.id);
+      return null;
+    }
     if (room.hostId === userId) room.hostId = room.players[0].userId;
     // Someone leaving before the start resets readiness, so nobody gets surprise-started
     if (room.status === 'waiting' || room.status === 'countdown') {
@@ -107,13 +120,15 @@ export class RoomStore {
       status: room.status,
       difficulty: room.difficulty,
       hostId: room.hostId,
-      players: room.players.map(({ userId, username, ready, connected, disconnectDeadline }) => ({
+      players: room.players.map(({ userId, username, ready, connected, disconnectDeadline, isBot, rating }) => ({
         userId,
         username,
         ready,
         connected,
         disconnectDeadline,
+        ...(isBot && { isBot: true, rating }), // CPU opponent: always labelled
       })),
+      unranked: room.players.some((p) => p.isBot), // bot matches don't change Elo or W/L/D
       problemSlug: room.problemSlug,
       startedAt: room.startedAt,
       durationSec: room.durationSec,
