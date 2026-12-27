@@ -127,7 +127,7 @@ router.post('/invites/:token/violations', requireAuth, validate(assessments.viol
 
 // Players (Day 4)
 router.get('/leaderboard', validate(users.leaderboardQuery, 'query'), users.leaderboard);
-router.get('/users/:username', users.profile);
+router.get('/users/:username', optionalAuth, users.profile); // optional: the owner also sees their private contests
 
 // Internal: realtime service only
 router.post('/internal/matches', requireInternal, validate(matches.recordSchema), matches.recordMatch);
