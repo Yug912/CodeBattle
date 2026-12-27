@@ -7,30 +7,40 @@ import ProblemView from '../components/ProblemView';
 import Workspace from '../components/Workspace';
 import Spinner from '../components/Spinner';
 import { SplitPane } from '../components/SplitPane';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, FileText, History } from 'lucide-react';
+import Panel, { WorkspaceFrame } from '../components/Panel';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 function Submissions({ list, onLoad }) {
   if (!list) return <div className="p-5 text-sm text-zinc-500">Loading…</div>;
   if (!list.length) return <div className="p-5 text-sm text-zinc-500">No submissions yet. Your attempts will show up here.</div>;
   return (
-    <ul className="divide-y divide-zinc-800">
-      {list.map((s) => {
-        const v = VERDICTS[s.verdict];
-        return (
-          <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
-            <span className={`w-36 font-medium ${v.cls}`}>{v.label}</span>
-            <span className="font-mono text-xs text-zinc-400">{s.passed}/{s.total}</span>
-            <span className="text-xs text-zinc-500">{s.language}</span>
-            <span className="text-xs text-zinc-500">{s.timeMs} ms</span>
-            <span className="text-xs text-zinc-600">{new Date(s.createdAt).toLocaleString()}</span>
-            <button className="ml-auto text-xs text-emerald-400 hover:underline" onClick={() => onLoad(s)}>
-              Load code
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="p-2">
+      <div className="grid grid-cols-[1fr_5.5rem_4.5rem_5rem] gap-3 px-3 py-2 text-xs text-zinc-500">
+        <span>Status</span>
+        <span>Language</span>
+        <span>Runtime</span>
+        <span />
+      </div>
+      <ul>
+        {list.map((s) => {
+          const v = VERDICTS[s.verdict];
+          return (
+            <li key={s.id} className="grid grid-cols-[1fr_5.5rem_4.5rem_5rem] items-center gap-3 rounded-lg px-3 py-2.5 text-sm odd:bg-white/[0.03]">
+              <span className="min-w-0">
+                <span className={`block font-medium ${v.cls}`}>{v.label}</span>
+                <span className="text-xs text-zinc-500">{new Date(s.createdAt).toLocaleString()} · {s.passed}/{s.total}</span>
+              </span>
+              <span><span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-xs text-zinc-300">{s.language}</span></span>
+              <span className="font-mono text-xs text-zinc-400">{s.timeMs} ms</span>
+              <button className="justify-self-end text-xs text-brand-400 hover:underline" onClick={() => onLoad(s)}>
+                Load code
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -38,7 +48,7 @@ function Submissions({ list, onLoad }) {
 export default function Practice() {
   const { slug } = useParams();
   const [problem, setProblem] = useState(null);
-  usePageTitle(problem?.title ?? 'Practice');
+  usePageTitle(problem?.title ?? 'Problems');
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('description');
   const [subs, setSubs] = useState(null);
@@ -73,49 +83,42 @@ export default function Practice() {
   const solved = subs?.some((s) => s.verdict === 'AC');
 
   const left = (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-1 border-b border-zinc-800 px-3 pt-2 text-sm" role="tablist">
-        {[
-          ['description', 'Description'],
-          ['submissions', `Submissions${subs?.length ? ` (${subs.length})` : ''}`],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`-mb-px border-b-2 px-3 py-2 ${tab === id ? 'border-emerald-400 text-white' : 'border-transparent text-zinc-400 hover:text-white'}`}
-          >
-            {label}
-          </button>
-        ))}
-        {solved && <span className="ml-auto flex items-center gap-1 pr-2 text-xs text-emerald-400"><CheckCircle2 size={14} /> Solved</span>}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'description' ? (
-          <ProblemView problem={problem} />
-        ) : (
-          <Submissions
-            list={subs}
-            onLoad={(s) => {
-              setLoadRequest({ code: s.code, language: s.language, at: Date.now() });
-            }}
-          />
-        )}
-      </div>
-    </div>
+    <Panel
+      className="h-full"
+      tabs={[
+        ['description', 'Description', FileText],
+        ['submissions', `Submissions${subs?.length ? ` (${subs.length})` : ''}`, History],
+      ]}
+      active={tab}
+      onTab={setTab}
+      actions={solved && <span className="flex items-center gap-1 pr-1.5 text-xs font-medium text-emerald-400"><CheckCircle2 size={14} /> Solved</span>}
+      bodyClassName="overflow-y-auto"
+    >
+      {tab === 'description' ? (
+        <ProblemView problem={problem} />
+      ) : (
+        <Submissions
+          list={subs}
+          onLoad={(s) => {
+            setLoadRequest({ code: s.code, language: s.language, at: Date.now() });
+          }}
+        />
+      )}
+    </Panel>
   );
 
   return (
-    <SplitPane
-      storageKey="cb_split_practice"
-      className="lg:h-[calc(100vh-3.5rem)]"
-      left={left}
-      right={
-        <div className="h-[640px] lg:h-full">
-          <Workspace problem={problem} scope="practice" onSubmitted={onSubmitted} loadRequest={loadRequest} />
-        </div>
-      }
-    />
+    <WorkspaceFrame className="lg:h-[calc(100vh-3rem)]">
+      <SplitPane
+        storageKey="cb_split_practice"
+        className="min-h-0 flex-1"
+        left={<div className="h-[70vh] lg:h-full">{left}</div>}
+        right={
+          <div className="h-[720px] lg:h-full">
+            <Workspace problem={problem} scope="practice" onSubmitted={onSubmitted} loadRequest={loadRequest} />
+          </div>
+        }
+      />
+    </WorkspaceFrame>
   );
 }

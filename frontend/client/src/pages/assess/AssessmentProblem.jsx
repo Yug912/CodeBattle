@@ -6,6 +6,8 @@ import ProblemView from '../../components/ProblemView';
 import Workspace from '../../components/Workspace';
 import Spinner from '../../components/Spinner';
 import { SplitPane } from '../../components/SplitPane';
+import Panel, { WorkspaceFrame } from '../../components/Panel';
+import { FileText } from 'lucide-react';
 
 /** Candidate solving one assessment problem */
 export default function AssessmentProblem() {
@@ -28,16 +30,21 @@ export default function AssessmentProblem() {
   const idx = data.problems?.findIndex((x) => x.slug === slug) ?? 0;
 
   return (
-    <div className="flex flex-col lg:h-[calc(100vh-3rem)]">
-      <div className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2 text-sm">
+    <div className="flex flex-col bg-workspace lg:h-[calc(100vh-3rem)]">
+      <div className="flex items-center gap-3 border-b border-line bg-surface-1 px-4 py-2 text-sm">
         <Link to={`/a/${token}`} className="text-zinc-400 hover:text-white">← All problems</Link>
         <span className="font-mono text-zinc-500">Q{idx + 1} · {p.points} pts</span>
         {p.my && <span className={`font-mono ${p.my.solved ? 'text-emerald-300' : 'text-amber-300'}`}>Your best: {p.my.score}/{p.points}</span>}
       </div>
+      <WorkspaceFrame className="min-h-0 flex-1">
       <SplitPane
         storageKey="cb_split_assess"
         className="min-h-0 flex-1"
-        left={<div className="h-full overflow-y-auto"><ProblemView problem={p.problem} /></div>}
+        left={
+          <Panel className="h-[70vh] lg:h-full" tabs={[['description', 'Description', FileText]]} bodyClassName="overflow-y-auto">
+            <ProblemView problem={p.problem} />
+          </Panel>
+        }
         right={
           <div className="h-[600px] lg:h-full">
             <Workspace
@@ -55,6 +62,7 @@ export default function AssessmentProblem() {
           </div>
         }
       />
+      </WorkspaceFrame>
     </div>
   );
 }

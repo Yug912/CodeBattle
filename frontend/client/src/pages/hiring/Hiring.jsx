@@ -44,7 +44,7 @@ export default function Hiring() {
             <div key={a.id} className="card card-hover flex flex-col">
               <div className="flex items-start gap-2">
                 <Link to={`/hiring/${a.id}`} className="min-w-0 flex-1">
-                  <h2 className="truncate text-lg font-semibold hover:text-emerald-300">{a.title}</h2>
+                  <h2 className="truncate text-lg font-semibold hover:text-brand-300">{a.title}</h2>
                 </Link>
                 {a.proctored && <span className="text-amber-300" title="Proctored"><ShieldCheck size={16} /></span>}
                 <span className={`rounded-full px-2 py-0.5 text-xs ${a.open ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'}`}>

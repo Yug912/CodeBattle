@@ -11,7 +11,7 @@ import { readTestZip, writeTestZip, downloadBlob, slugName } from '../lib/testZi
 import { GENERATOR_KINDS, generatorTemplate } from '../lib/generatorTemplates';
 import { Link2, Play, Plus, TriangleAlert, Wand2 } from 'lucide-react';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { EDITOR_THEME, defineEditorTheme } from '../lib/editorTheme';
+import { defineEditorTheme, useEditorTheme } from '../lib/editorTheme';
 
 /**
  * Day 6: create or edit a challenge (HackerRank-style problem setting).
@@ -73,6 +73,7 @@ function Field({ label, error, children }) {
 const mono = 'input min-h-[72px] resize-y font-mono text-xs';
 
 export default function ChallengeEditor() {
+  const editorTheme = useEditorTheme();
   usePageTitle('Challenge editor');
   const { slug } = useParams();
   const editing = !!slug;
@@ -437,7 +438,7 @@ export default function ChallengeEditor() {
           </Field>
           <Field label="Visibility">
             <select className="input" value={form.visibility} onChange={set('visibility')}>
-              <option value="public">Public: listed in Practice</option>
+              <option value="public">Public: listed in Problems</option>
               <option value="unlisted">Unlisted: contests only</option>
             </select>
           </Field>
@@ -574,7 +575,7 @@ export default function ChallengeEditor() {
             </div>
             <div className="h-56 overflow-hidden rounded-lg border border-zinc-800">
               <Editor
-                theme={EDITOR_THEME} beforeMount={defineEditorTheme}
+                theme={editorTheme} beforeMount={defineEditorTheme}
                 language={form.genLanguage}
                 value={form.genCode}
                 onChange={(v) => setForm((f) => ({ ...f, genCode: v ?? '' }))}
@@ -670,7 +671,7 @@ export default function ChallengeEditor() {
         </div>
         <div className="h-64 overflow-hidden rounded-lg border border-zinc-800">
           <Editor
-            theme={EDITOR_THEME} beforeMount={defineEditorTheme}
+            theme={editorTheme} beforeMount={defineEditorTheme}
             language={form.refLanguage}
             value={form.refCode}
             onChange={(v) => setForm((f) => ({ ...f, refCode: v ?? '' }))}
@@ -682,8 +683,8 @@ export default function ChallengeEditor() {
         )}
         {validation?.results?.length > 0 && (
           <div className="overflow-x-auto rounded-lg border border-zinc-800">
-            <table className="w-full min-w-[420px] text-sm">
-              <thead className="bg-zinc-900 text-left text-xs uppercase text-zinc-500">
+            <table className="lc-table w-full min-w-[420px] text-sm">
+              <thead className="text-left">
                 <tr><th className="px-3 py-2">Test</th><th className="px-3 py-2">Run</th><th className="px-3 py-2">Expected output</th><th className="px-3 py-2 text-right">Time</th></tr>
               </thead>
               <tbody className="divide-y divide-zinc-800">

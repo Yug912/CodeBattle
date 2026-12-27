@@ -61,7 +61,7 @@ export default function CommandPalette() {
   const items = useMemo(() => {
     const pages = [
       ['Lobby', '/', Swords],
-      ['Practice problems', '/problems', Code2],
+      ['Problems', '/problems', Code2],
       ['Contests', '/contests', Trophy],
       ['Create a contest', '/contests/new', Plus],
       ['My challenges', '/challenges', PenSquare],

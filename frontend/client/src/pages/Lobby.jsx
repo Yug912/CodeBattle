@@ -225,7 +225,7 @@ export default function Lobby() {
           </div>
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-20 lg:h-fit">
+        <aside className="space-y-4 lg:sticky lg:top-16 lg:h-fit">
           {weekly && <WeeklyContestCard contest={weekly} />}
           <DailyProblemCard problems={problems} />
           <div className="card">

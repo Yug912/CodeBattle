@@ -90,9 +90,9 @@ export default function AssessmentResults() {
         {res.rows.length === 0 ? (
           <EmptyState icon={Send} title="No candidates yet">Send the invite link. Results appear here as people finish.</EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-zinc-800">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-zinc-900 text-left text-xs uppercase tracking-wide text-zinc-500">
+          <div className="overflow-x-auto">
+            <table className="lc-table w-full min-w-[760px] text-sm">
+              <thead className="text-left">
                 <tr>
                   <th className="px-3 py-3">Candidate</th>
                   <th className="px-3 py-3">Status</th>
@@ -105,7 +105,7 @@ export default function AssessmentResults() {
                   <th className="px-3 py-3" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
+              <tbody>
                 {res.rows.map((r) => {
                   const [label, cls] = r.disqualified ? ['Removed', 'bg-rose-500/15 text-rose-300'] : STATUS[r.status];
                   return (
@@ -136,7 +136,7 @@ export default function AssessmentResults() {
                       <td className="px-3 py-2 text-right font-mono text-xs text-zinc-400">{formatElapsed(r.timeUsedMs)}</td>
                       <td className={`px-3 py-2 text-right font-mono text-xs ${r.warnings ? 'text-rose-300' : 'text-zinc-600'}`}>{r.warnings}</td>
                       <td className="px-3 py-2 text-right">
-                        <Link to={`/hiring/${id}/c/${r.user.id}`} className="text-xs text-emerald-400 hover:underline">Report →</Link>
+                        <Link to={`/hiring/${id}/c/${r.user.id}`} className="text-xs text-brand-400 hover:underline">Report →</Link>
                       </td>
                     </tr>
                   );

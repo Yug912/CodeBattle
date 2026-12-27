@@ -15,7 +15,7 @@ export default function Avatar({ name = '?', size = 'sm', online, className = ''
   return (
     <span className={`relative inline-flex shrink-0 ${className}`}>
       <span
-        className={`inline-flex items-center justify-center rounded-full font-semibold text-white/95 ring-1 ring-white/10 ${SIZES[size]}`}
+        className={`inline-flex items-center justify-center rounded-full font-semibold text-[#fff] ring-1 ring-black/10 ${SIZES[size]}`}
         style={{ background: `linear-gradient(135deg, hsl(${h} 70% 45%), hsl(${(h + 40) % 360} 75% 35%))` }}
         aria-hidden="true"
       >

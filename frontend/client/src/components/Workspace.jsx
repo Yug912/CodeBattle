@@ -6,8 +6,9 @@ import { useToast } from '../context/ToastContext';
 import ResultPanel from './ResultPanel';
 import { useResizableHeight } from './SplitPane';
 import { play } from '../lib/sound';
-import { EDITOR_THEME, defineEditorTheme } from '../lib/editorTheme';
-import { Play } from 'lucide-react';
+import { defineEditorTheme, useEditorTheme } from '../lib/editorTheme';
+import { CloudUpload, Code2, FlaskConical, Minus, Play, Plus, RotateCcw, SquareTerminal } from 'lucide-react';
+import Panel from './Panel';
 
 // C++ is the preferred/default language
 const FALLBACK_LANGS = [
@@ -35,6 +36,7 @@ const readFont = () => {
 };
 
 export default function Workspace({ problem, scope = 'practice', roomId, contestSlug, assessmentToken, points, disabled, lockedReason, noClipboard, onSubmitted, loadRequest }) {
+  const editorTheme = useEditorTheme();
   const noClipboardRef = useRef(noClipboard);
   noClipboardRef.current = noClipboard;
   const toast = useToast();
@@ -42,7 +44,8 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
   const [language, setLanguage] = useState(() => drafts.lastLanguage.get() ?? 'cpp'); // C++ first; your last pick is remembered
   const [code, setCode] = useState('');
   const [input, setInput] = useState(problem.samples[0]?.input ?? '');
-  const [tab, setTab] = useState('result');
+  const [tab, setTab] = useState('input'); // LeetCode opens on the testcase
+  const [caseIdx, setCaseIdx] = useState(0); // which sample is loaded into the input (-1: edited)
   const [busy, setBusy] = useState(null); // 'run' | 'submit' | null
   const [result, setResult] = useState(null);
   const [fontSize, setFontSize] = useState(readFont);
@@ -189,92 +192,134 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
 
   const monacoLang = languages.find((l) => l.id === language)?.monaco ?? language;
 
+  const locked = !!busy || disabled || !!lockedReason;
+  const samples = problem.samples ?? [];
+  const pickCase = (i) => {
+    setCaseIdx(i);
+    setInput(samples[i]?.input ?? '');
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2">
-        <select className="input w-auto py-1" value={language} onChange={(e) => changeLanguage(e.target.value)} disabled={disabled}>
-          {languages.map((l) => (
-            <option key={l.id} value={l.id}>{l.name}</option>
-          ))}
-        </select>
-        <button className="text-xs text-zinc-500 hover:text-zinc-300" onClick={resetCode} disabled={disabled}>
-          Reset
-        </button>
-        <span className="ml-1 hidden items-center gap-0.5 rounded-md border border-zinc-800 text-xs text-zinc-400 sm:flex" role="group" aria-label="Font size">
-          <button className="px-1.5 py-1 hover:text-white" onClick={() => changeFont(-1)} aria-label="Smaller font">A−</button>
-          <span className="w-6 text-center font-mono">{fontSize}</span>
-          <button className="px-1.5 py-1 hover:text-white" onClick={() => changeFont(1)} aria-label="Larger font">A+</button>
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          {lockedReason && <span className="hidden text-xs text-amber-300 md:inline" data-testid="run-locked">{lockedReason}</span>}
-          {problem.samples?.length > 0 && (
-            <button className="btn-secondary py-1.5" onClick={runSamples} disabled={!!busy || disabled || !!lockedReason} title="Run your code on every example and compare">
-              {busy === 'samples' ? 'Testing…' : <><Play size={13} className="fill-current" /> Samples ({problem.samples.length})</>}
+      <Panel
+        className="flex-1"
+        tabs={[['code', 'Code', Code2]]}
+        actions={
+          <>
+            {lockedReason && <span className="hidden text-xs text-amber-300 md:inline" data-testid="run-locked">{lockedReason}</span>}
+            {samples.length > 0 && (
+              <button className="btn-secondary h-7 px-2.5 py-0 text-xs" onClick={runSamples} disabled={locked} title="Run your code on every example and compare">
+                {busy === 'samples' ? 'Testing…' : <><FlaskConical size={14} /> Samples ({samples.length})</>}
+              </button>
+            )}
+            <button id="cb-run" className="btn-secondary h-7 px-2.5 py-0 text-xs" onClick={run} disabled={locked} title="Run with the testcase input · Ctrl/⌘ + Enter">
+              {busy === 'run' ? 'Running…' : <><Play size={13} className="fill-current" /> Run</>}
             </button>
-          )}
-          <button id="cb-run" className="btn-secondary py-1.5" onClick={run} disabled={!!busy || disabled || !!lockedReason} title="Run with custom input · Ctrl/⌘ + Enter">
-            {busy === 'run' ? 'Running…' : 'Run'}
-          </button>
-          <button id="cb-submit" className="btn-primary py-1.5" onClick={submit} disabled={!!busy || disabled || !!lockedReason} title="Ctrl/⌘ + Shift + Enter">
-            {busy === 'submit' ? 'Judging…' : 'Submit'}
+            <button id="cb-submit" className="btn-accept h-7 px-3 py-0 text-xs" onClick={submit} disabled={locked} title="Ctrl/⌘ + Shift + Enter">
+              {busy === 'submit' ? 'Judging…' : <><CloudUpload size={14} /> Submit</>}
+            </button>
+          </>
+        }
+        bodyClassName="flex flex-col"
+      >
+        {/* Toolbar: language, font size, reset */}
+        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
+          <select
+            className="cursor-pointer rounded-md bg-transparent py-1 pl-2 pr-1 text-[13px] text-zinc-300 outline-none hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-brand-400/60"
+            value={language}
+            onChange={(e) => changeLanguage(e.target.value)}
+            disabled={disabled}
+            aria-label="Language"
+          >
+            {languages.map((l) => (
+              <option key={l.id} value={l.id} className="bg-surface-1">{l.name}</option>
+            ))}
+          </select>
+          <span className="ml-auto hidden items-center text-zinc-400 sm:flex" role="group" aria-label="Font size">
+            <button className="rounded p-1 hover:bg-white/[0.06] hover:text-white" onClick={() => changeFont(-1)} aria-label="Smaller font"><Minus size={14} /></button>
+            <span className="w-7 text-center font-mono text-xs tabular">{fontSize}</span>
+            <button className="rounded p-1 hover:bg-white/[0.06] hover:text-white" onClick={() => changeFont(1)} aria-label="Larger font"><Plus size={14} /></button>
+          </span>
+          <button className="ml-1 rounded p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-white sm:ml-2" onClick={resetCode} disabled={disabled} title="Reset to starter code" aria-label="Reset code">
+            <RotateCcw size={14} />
           </button>
         </div>
+        <div className="min-h-0 flex-1">
+          <Editor
+            theme={editorTheme} beforeMount={defineEditorTheme}
+            language={monacoLang}
+            value={code}
+            onChange={onChange}
+            onMount={handleMount}
+            options={{
+              fontSize,
+              smoothScrolling: true,
+              cursorSmoothCaretAnimation: 'on',
+              bracketPairColorization: { enabled: true },
+              minimap: { enabled: false },
+              scrollBeyondLastLine: false,
+              readOnly: disabled,
+              tabSize: 4,
+              automaticLayout: true,
+              padding: { top: 10 },
+              contextmenu: !noClipboard,
+              dragAndDrop: !noClipboard,
+              dropIntoEditor: { enabled: !noClipboard },
+            }}
+          />
+        </div>
+      </Panel>
+
+      {/* Drag the gap to resize the console (LeetCode-style handle) */}
+      <div {...handleProps} className="group relative h-2 shrink-0 cursor-row-resize">
+        <span className="absolute inset-x-2 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-transparent transition-colors group-hover:bg-brand-400/70" />
       </div>
 
-      <div className="min-h-0 flex-1">
-        <Editor
-          theme={EDITOR_THEME} beforeMount={defineEditorTheme}
-          language={monacoLang}
-          value={code}
-          onChange={onChange}
-          onMount={handleMount}
-          options={{
-            fontSize,
-            smoothScrolling: true,
-            cursorSmoothCaretAnimation: 'on',
-            bracketPairColorization: { enabled: true },
-            minimap: { enabled: false },
-            scrollBeyondLastLine: false,
-            readOnly: disabled,
-            tabSize: 4,
-            automaticLayout: true,
-            contextmenu: !noClipboard,
-            dragAndDrop: !noClipboard,
-            dropIntoEditor: { enabled: !noClipboard },
-          }}
-        />
-      </div>
-
-      <div
-        {...handleProps}
-        className="h-1.5 shrink-0 cursor-row-resize border-t border-zinc-800 bg-zinc-900 transition-colors hover:bg-emerald-500/60"
-      />
-      <div className="shrink-0" style={{ height: consoleHeight }}>
-        <div className="flex gap-1 border-b border-zinc-800 px-2 pt-1 text-xs">
-          {['result', 'input'].map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-t px-3 py-1.5 capitalize ${tab === t ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
-            >
-              {t === 'input' ? 'Custom input' : 'Result'}
-            </button>
-          ))}
-        </div>
-        <div className="h-[calc(100%-2rem)] overflow-auto">
-          {tab === 'input' ? (
-            <textarea
-              className="h-full w-full resize-none bg-transparent p-3 font-mono text-xs outline-none"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="stdin for Run"
-              spellCheck={false}
-            />
-          ) : (
-            <ResultPanel result={result} busy={busy === 'submit' || busy === 'samples'} points={points} />
-          )}
-        </div>
-      </div>
+      <Panel
+        className="shrink-0"
+        style={{ height: consoleHeight }}
+        tabs={[
+          ['input', 'Testcase', SquareTerminal],
+          ['result', 'Test Result', FlaskConical],
+        ]}
+        active={tab}
+        onTab={setTab}
+        bodyClassName="overflow-auto"
+      >
+        {tab === 'input' ? (
+          <div className="flex h-full flex-col gap-3 p-3">
+            {samples.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {samples.map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => pickCase(i)}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition ${caseIdx === i ? 'bg-white/[0.12] text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'}`}
+                  >
+                    Case {i + 1}
+                  </button>
+                ))}
+                {caseIdx === -1 && <span className="rounded-md bg-white/[0.12] px-3 py-1 text-xs font-medium text-white">Custom</span>}
+              </div>
+            )}
+            <label className="flex min-h-0 flex-1 flex-col gap-1.5">
+              <span className="text-xs text-zinc-400">Input <span className="text-zinc-500">· used by Run</span></span>
+              <textarea
+                className="min-h-16 flex-1 resize-none rounded-lg bg-white/[0.06] p-3 font-mono text-[13px] leading-relaxed text-zinc-100 outline-none focus:ring-2 focus:ring-brand-500/30"
+                value={input}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  setCaseIdx(-1);
+                }}
+                placeholder="stdin for Run"
+                spellCheck={false}
+              />
+            </label>
+          </div>
+        ) : (
+          <ResultPanel result={result} busy={busy === 'submit' || busy === 'samples' || busy === 'run'} points={points} />
+        )}
+      </Panel>
     </div>
   );
 }

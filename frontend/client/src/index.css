@@ -4,36 +4,113 @@
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Brand + semantic colours. Use these names in new code (bg-brand-500, text-success…). */
-  --color-brand-200: var(--color-emerald-200);
-  --color-brand-300: var(--color-emerald-300);
-  --color-brand-400: var(--color-emerald-400);
-  --color-brand-500: var(--color-emerald-500);
-  --color-brand-600: var(--color-emerald-600);
+  /* Accent: LeetCode-style orange. Use brand-* for highlights, links and primary buttons. */
+  --color-brand-200: #ffd9a3;
+  --color-brand-300: #ffc266;
+  --color-brand-400: #ffb02e;
+  --color-brand-500: #ffa116;
+  --color-brand-600: #e08900;
+  --color-on-brand: #1a1a1a;        /* text on an orange button, both themes */
+  --color-accept: #2cbb5d;          /* Submit / Accepted green */
+  --color-accept-hover: #29a854;
+  --color-on-accept: #ffffff;
   --color-accent-400: var(--color-sky-400);
   --color-success: var(--color-emerald-400);
   --color-warning: var(--color-amber-400);
   --color-danger: var(--color-rose-400);
 
-  /* Surfaces, darkest to lightest */
-  --color-surface-0: #08080a;
-  --color-surface-1: #111114;
-  --color-surface-2: #18181c;
-  --color-line: #232328;
+  /* Surfaces (LeetCode dark), darkest to lightest. html.light swaps all of these below. */
+  --color-workspace: #0f0f0f;   /* behind the panels on problem pages */
+  --color-surface-0: #1a1a1a;   /* page */
+  --color-surface-1: #282828;   /* panels, cards, navbar */
+  --color-surface-2: #333333;   /* panel headers, hover */
+  --color-line: #3a3a3a;
 
-  /* Small grey text was hard to read on the near-black background: lift zinc-500 to ~5:1 contrast */
-  --color-zinc-500: oklch(62% 0.014 286);
+  /* Neutral greys: Tailwind's zinc is blue-tinted, LeetCode's are not. Redefining the scale
+     restyles every zinc-* class; light mode inverts it, so text-zinc-100 stays "main text". */
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #eff1f6;
+  --color-zinc-200: #e0e0e0;
+  --color-zinc-300: #cccccc;
+  --color-zinc-400: #a6a6a6;
+  --color-zinc-500: #8a8a8a;
+  --color-zinc-600: #5e5e5e;
+  --color-zinc-700: #474747;
+  --color-zinc-800: #363636;
+  --color-zinc-900: #242424;
+  --color-zinc-950: #141414;
+
+  /* Difficulty colours (LeetCode) */
+  --color-easy: #00b8a3;
+  --color-medium: #ffc01e;
+  --color-hard: #ff375f;
 }
+
+/* ---------- Light theme: same class names, light values ---------- */
+html.light {
+  --color-workspace: #f0f0f0;
+  --color-surface-0: #f7f8fa;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f2f3f4;
+  --color-line: #e8e8e8;
+
+  --color-zinc-50: #141414;
+  --color-zinc-100: #262626;
+  --color-zinc-200: #333333;
+  --color-zinc-300: #474747;
+  --color-zinc-400: #6b6b6b;
+  --color-zinc-500: #858585;
+  --color-zinc-600: #a8a8a8;
+  --color-zinc-700: #d1d1d1;
+  --color-zinc-800: #e6e6e6;
+  --color-zinc-900: #f0f0f0;
+  --color-zinc-950: #fafafa;
+  /* "white" is the strongest text colour and the base of the subtle white/[x] overlays: in light mode it is near-black */
+  --color-white: #1a1a1a;
+
+  --color-easy: #00af9b;
+  --color-medium: #ffb800;
+  --color-hard: #ff2d55;
+
+  /* Bright accent text (300/400 shades) is unreadable on white: use the deeper shades */
+  --color-brand-200: #b86e00;
+  --color-brand-300: #c77700;
+  --color-brand-400: #d98300;
+  --color-emerald-200: oklch(50.8% 0.118 165.612);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-400: oklch(59.6% 0.145 163.225);
+  --color-amber-200: oklch(55.5% 0.163 48.998);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-amber-400: oklch(66.6% 0.179 58.318);
+  --color-rose-200: oklch(51.4% 0.222 16.935);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-rose-400: oklch(58.6% 0.253 17.585);
+  --color-sky-200: oklch(50% 0.134 242.749);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-sky-400: oklch(58.8% 0.158 241.966);
+  --color-violet-200: oklch(49.1% 0.27 292.581);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-violet-400: oklch(54.1% 0.281 293.009);
+  --color-yellow-300: oklch(55.4% 0.135 66.442);
+  --color-orange-300: oklch(55.3% 0.195 38.402);
+  --color-orange-400: oklch(64.6% 0.222 41.116);
+  --color-teal-300: oklch(51.1% 0.096 186.391);
+  --color-slate-200: oklch(44.6% 0.043 257.281);
+  --color-fuchsia-300: oklch(51.8% 0.253 323.949);
+  --color-fuchsia-400: oklch(59.1% 0.293 322.896);
+  --color-yellow-400: oklch(68.1% 0.162 75.834);
+}
+html.light ::selection { background: rgb(255 161 22 / 0.3); }
+html.light * { scrollbar-color: #c4c4c4 transparent; }
+html.light .card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 3px rgb(0 0 0 / 0.04); }
 
 html, body, #root { height: 100%; }
 body {
   @apply bg-surface-0 text-zinc-100 antialiased;
   font-feature-settings: "cv11", "ss01", "ss03";
-  background-image: radial-gradient(ellipse 70% 45% at 50% -10%, rgb(16 185 129 / 0.07), transparent 70%);
-  background-attachment: fixed;
 }
-::selection { background: rgb(16 185 129 / 0.3); }
-* { scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+::selection { background: rgb(255 161 22 / 0.28); }
+* { scrollbar-width: thin; scrollbar-color: #4a4a4a transparent; }
 .tabular { font-variant-numeric: tabular-nums; }
 
 @utility focus-ring {
@@ -43,22 +120,25 @@ body {
   @apply focus-ring inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
 }
 @utility btn-primary {
-  @apply btn bg-brand-500 text-zinc-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_1px_2px_rgb(0_0_0/0.4)] hover:bg-brand-400;
+  @apply btn bg-brand-500 font-semibold text-on-brand hover:bg-brand-400;
 }
 @utility btn-secondary {
-  @apply btn border border-white/[0.06] bg-zinc-800/80 text-zinc-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] hover:bg-zinc-700/80;
+  @apply btn bg-white/[0.09] text-zinc-100 hover:bg-white/[0.14];
 }
 @utility btn-ghost {
   @apply btn text-zinc-400 hover:bg-white/5 hover:text-white;
 }
 @utility btn-danger {
-  @apply btn bg-rose-600 text-white hover:bg-rose-500;
+  @apply btn bg-rose-600 text-[#fff] hover:bg-rose-500;
 }
 @utility input {
-  @apply w-full rounded-lg border border-line bg-surface-1 px-3 py-2 text-sm outline-none transition placeholder:text-zinc-500 hover:border-zinc-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:opacity-60;
+  @apply w-full rounded-lg border border-transparent bg-white/[0.07] px-3 py-2 text-sm outline-none transition placeholder:text-zinc-500 hover:bg-white/[0.1] focus:border-brand-500/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-brand-500/15 disabled:opacity-60;
 }
 @utility card {
-  @apply rounded-xl border border-line bg-surface-1/80 p-5 shadow-[inset_0_1px_0_rgb(255_255_255/0.03)];
+  @apply rounded-xl border border-white/[0.04] bg-surface-1 p-5;
+}
+@utility btn-accept {
+  @apply btn bg-accept font-semibold text-on-accept hover:bg-accept-hover;
 }
 @utility label {
   @apply mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-400;
@@ -69,10 +149,10 @@ body {
 
 /* ---------- interactive UI polish ---------- */
 @utility chip {
-  @apply rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-300 transition hover:border-zinc-500 hover:text-white active:scale-95;
+  @apply rounded-full bg-white/[0.07] px-3 py-1 text-xs text-zinc-300 transition hover:bg-white/[0.12] hover:text-white active:scale-95;
 }
 @utility chip-on {
-  @apply border-emerald-500 bg-emerald-500/15 text-emerald-300;
+  @apply bg-brand-500/20 text-brand-300 hover:bg-brand-500/25;
 }
 @utility kbd {
   @apply rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300;
@@ -113,7 +193,7 @@ select.input {
   background-position: right 0.65rem center;
   cursor: pointer;
 }
-select.input option { background: #111114; color: #f4f4f5; }
+select.input option { background: var(--color-surface-1); color: var(--color-zinc-100); }
 
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(-8px) scale(0.98); }
@@ -121,3 +201,17 @@ select.input option { background: #111114; color: #f4f4f5; }
 }
 .toast-in { animation: toast-in 0.2s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } }
+
+/* ---------- LeetCode-style data tables: quiet header, striped rounded rows, no grid lines ---------- */
+/* in the components layer so row utilities (e.g. a highlighted "you" row) still win */
+@layer components {
+.lc-table { border-collapse: separate; border-spacing: 0; }
+.lc-table thead { background: transparent; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--color-zinc-500); }
+.lc-table thead th { font-weight: 500; border-bottom: 1px solid var(--color-line); }
+.lc-table tbody > tr { border: 0 !important; transition: background-color 0.15s; }
+.lc-table tbody > tr:nth-child(odd) { background: color-mix(in oklab, var(--color-white) 3.5%, transparent); }
+.lc-table tbody > tr:hover { background: color-mix(in oklab, var(--color-white) 6%, transparent); }
+.lc-table tbody td:first-child { border-top-left-radius: 0.5rem; border-bottom-left-radius: 0.5rem; }
+.lc-table tbody td:last-child { border-top-right-radius: 0.5rem; border-bottom-right-radius: 0.5rem; }
+.lc-table tbody tr:first-child td { padding-top: 0.85rem; }
+}

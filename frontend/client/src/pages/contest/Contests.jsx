@@ -62,7 +62,7 @@ export default function Contests() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setParams({ tab: id })}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === id ? 'border-emerald-400 text-white' : 'border-transparent text-zinc-400 hover:text-white'}`}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === id ? 'border-zinc-100 text-white' : 'border-transparent text-zinc-400 hover:text-white'}`}
           >
             {label}
           </button>

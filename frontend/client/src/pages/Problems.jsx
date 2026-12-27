@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useToast } from '../context/ToastContext';
-import DifficultyBadge from '../components/DifficultyBadge';
+import { DIFFICULTY_TEXT } from '../lib/format';
 import ProgressRing from '../components/ProgressRing';
 import DailyProblemCard from '../components/DailyProblemCard';
 import EmptyState from '../components/EmptyState';
@@ -12,17 +12,17 @@ import { usePageTitle } from '../hooks/usePageTitle';
 
 const DIFFS = ['easy', 'medium', 'hard'];
 const DIFF_ORDER = { easy: 0, medium: 1, hard: 2 };
-const BAR = { easy: 'bg-emerald-400', medium: 'bg-amber-400', hard: 'bg-rose-400' };
+const BAR = { easy: 'bg-easy', medium: 'bg-medium', hard: 'bg-hard' };
 
 function StatusIcon({ status }) {
   if (status === 'solved') return <CheckCircle2 size={16} className="text-emerald-400" aria-label="Solved" />;
   if (status === 'attempted') return <CircleDashed size={16} className="text-amber-400" aria-label="Attempted" />;
-  return <span className="text-zinc-700" title="Not tried">○</span>;
+  return <span className="block h-4 w-4" aria-label="Not tried" />;
 }
 
-/** Practice: searchable, filterable problem list with your progress (interactive UI) */
+/** Problems: searchable, filterable problem list with your progress (interactive UI) */
 export default function Problems() {
-  usePageTitle('Practice');
+  usePageTitle('Problems');
   const toast = useToast();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -125,7 +125,7 @@ export default function Problems() {
       <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold">Practice</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Problems</h1>
             <span className="text-sm text-zinc-500">{problems ? `${visible.length} of ${problems.length} problems` : ''}</span>
             <div className="ml-auto flex gap-2">
               <button className="btn-secondary" onClick={pickRandom} disabled={!problems} title="Random unsolved problem from the current filter">
@@ -208,34 +208,31 @@ export default function Problems() {
               </EmptyState>
             )}
             {visible.length > 0 && (
-              <div className="overflow-hidden rounded-xl border border-zinc-800">
-                <div className="hidden grid-cols-[2rem_1fr_6rem_5.5rem] gap-3 bg-zinc-900 px-4 py-2 text-xs uppercase tracking-wide text-zinc-500 sm:grid">
-                  <span />
-                  <span>Title</span>
-                  <span className="text-right">Acceptance</span>
-                  <span className="text-right">Difficulty</span>
+              <div role="table" aria-label="Problems">
+                <div role="row" className="hidden grid-cols-[2.25rem_1fr_6.5rem_5.5rem] gap-3 border-b border-line px-3 pb-2.5 text-[13px] text-zinc-500 sm:grid">
+                  <span role="columnheader">Status</span>
+                  <span role="columnheader">Title</span>
+                  <span role="columnheader">Acceptance</span>
+                  <span role="columnheader">Difficulty</span>
                 </div>
-                <ul className="divide-y divide-zinc-800">
-                  {visible.map((p, i) => (
-                    <li key={p.id} className="row-in" style={{ animationDelay: `${Math.min(i, 20) * 15}ms` }}>
+                <ul className="mt-1">
+                  {visible.map((p) => (
+                    <li key={p.id} role="row" className="rounded-lg odd:bg-white/[0.035]">
                       <Link
                         to={`/problems/${p.slug}`}
-                        className="group grid grid-cols-[2rem_1fr_auto] items-center gap-3 px-4 py-3 transition-colors hover:bg-zinc-900 sm:grid-cols-[2rem_1fr_6rem_5.5rem]"
+                        className="group grid grid-cols-[2.25rem_1fr_auto] items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-white/[0.06] sm:grid-cols-[2.25rem_1fr_6.5rem_5.5rem]"
                       >
                         <StatusIcon status={p.status} />
-                        <span className="min-w-0">
-                          <span className="font-medium group-hover:text-emerald-300">{p.title}</span>
-                          <span className="ml-2 hidden gap-1 sm:inline-flex">
-                            {p.tags.slice(0, 3).map((t) => (
-                              <span key={t} className="rounded bg-zinc-800 px-1.5 py-0.5 text-[11px] text-zinc-400">{t}</span>
-                            ))}
-                          </span>
+                        <span className="min-w-0 truncate">
+                          <span className="text-zinc-100 group-hover:text-brand-300">{p.title}</span>
                           {!p.official && <span className="ml-2 text-xs text-sky-300">by {p.author?.username ?? 'community'}</span>}
                         </span>
-                        <span className="hidden text-right font-mono text-sm text-zinc-400 sm:block" title={`${p.stats.accepted} accepted of ${p.stats.submissions} submissions · ${p.stats.solvers} solvers`}>
+                        <span className="hidden text-zinc-400 tabular sm:block" title={`${p.stats.accepted} accepted of ${p.stats.submissions} submissions · ${p.stats.solvers} solvers`}>
                           {p.stats.acceptance == null ? '—' : `${p.stats.acceptance}%`}
                         </span>
-                        <span className="text-right"><DifficultyBadge difficulty={p.difficulty} /></span>
+                        <span className={`font-medium capitalize ${DIFFICULTY_TEXT[p.difficulty]}`}>
+                          {p.difficulty === 'medium' ? 'Med.' : p.difficulty}
+                        </span>
                       </Link>
                     </li>
                   ))}
@@ -246,7 +243,7 @@ export default function Problems() {
         </div>
 
         {/* Progress sidebar */}
-        <aside className="space-y-4 lg:sticky lg:top-20 lg:h-fit">
+        <aside className="space-y-4 lg:sticky lg:top-16 lg:h-fit">
           <div className="card flex items-center gap-5">
             <ProgressRing value={progress.solved} total={progress.total} label="problems solved" />
             <div className="flex-1 space-y-2.5">
@@ -255,7 +252,7 @@ export default function Problems() {
                 return (
                   <button key={d} className="block w-full text-left" onClick={() => setParam('difficulty', diff === d ? '' : d)}>
                     <div className="flex justify-between text-xs">
-                      <span className="capitalize text-zinc-300">{d}</span>
+                      <span className={`font-medium capitalize ${DIFFICULTY_TEXT[d]}`}>{d}</span>
                       <span className="font-mono text-zinc-500">{solved}/{total}</span>
                     </div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">

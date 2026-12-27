@@ -8,6 +8,9 @@ import Workspace from '../../components/Workspace';
 import Spinner from '../../components/Spinner';
 import DryRunPanel from '../../components/DryRunPanel';
 import { useContestShell } from './ContestShell';
+import { SplitPane } from '../../components/SplitPane';
+import Panel, { WorkspaceFrame } from '../../components/Panel';
+import { FileText } from 'lucide-react';
 
 /** Day 6: solve a contest problem. Submissions count only while the contest is live and you've joined. */
 export default function ContestProblem() {
@@ -59,8 +62,8 @@ export default function ContestProblem() {
   const full = data.my && data.my.score >= data.points;
 
   return (
-    <div className="flex flex-col lg:h-[calc(100vh-3.5rem)]">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-800 px-4 py-2 text-sm">
+    <div className="flex flex-col bg-workspace lg:h-[calc(100vh-3rem)]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-surface-1 px-4 py-2 text-sm">
         <Link to={`/contests/${slug}`} className="text-zinc-400 hover:text-white">← {contest.title}</Link>
         <span className="font-mono text-zinc-500">P{index + 1} · {data.points} pts</span>
         {data.my && (
@@ -71,11 +74,19 @@ export default function ContestProblem() {
         <span className="ml-auto"><ContestClock contest={contest} /></span>
       </div>
       {banner && <div className="bg-zinc-800/60 px-4 py-1.5 text-center text-xs text-zinc-300">{banner}</div>}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
-        <div className="min-h-0 border-zinc-800 lg:border-r"><ProblemView problem={data.problem} /></div>
-        <div className="flex min-h-[600px] flex-col lg:min-h-0">
+      <WorkspaceFrame className="min-h-0 flex-1">
+      <SplitPane
+        storageKey="cb_split_contest"
+        className="min-h-0 flex-1"
+        left={
+          <Panel className="h-[70vh] lg:h-full" tabs={[['description', 'Description', FileText]]} bodyClassName="overflow-y-auto">
+            <ProblemView problem={data.problem} />
+          </Panel>
+        }
+        right={
+        <div className="flex h-[720px] flex-col gap-2 lg:h-full">
           {ranked && data.dryRun?.enabled && (
-            <div className="max-h-[50%] shrink-0 overflow-y-auto border-b border-zinc-800 p-2">
+            <div className="max-h-[50%] shrink-0 overflow-y-auto rounded-lg bg-surface-1 p-2">
               <DryRunPanel slug={slug} problemSlug={problemSlug} solved={!!data.my?.solved} onRunning={setDryRunning} onScored={load} />
             </div>
           )}
@@ -92,7 +103,9 @@ export default function ContestProblem() {
           />
           </div>
         </div>
-      </div>
+        }
+      />
+      </WorkspaceFrame>
     </div>
   );
 }

@@ -13,7 +13,8 @@ import BotBadge from '../components/BotBadge';
 import Spinner from '../components/Spinner';
 import DifficultyBadge from '../components/DifficultyBadge';
 import { play } from '../lib/sound';
-import { CheckCircle2, Hourglass } from 'lucide-react';
+import { CheckCircle2, FileText, Hourglass, MessagesSquare } from 'lucide-react';
+import Panel from '../components/Panel';
 import Avatar from '../components/Avatar';
 import IconBadge from '../components/IconBadge';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -150,7 +151,7 @@ export default function Room() {
   if (room.status === 'in_progress' || room.status === 'finished') {
     const finished = room.status === 'finished';
     return (
-      <div className="flex h-[calc(100vh-3.5rem)] flex-col">
+      <div className="flex h-[calc(100vh-3rem)] flex-col">
         <BattleHeader room={room} meId={user.id} onLeave={finished ? () => navigate('/') : leave} />
         {finished && !showResult && result && (
           <button onClick={() => setShowResult(true)} className="bg-zinc-800 py-1 text-sm text-zinc-300 hover:bg-zinc-700">
@@ -173,20 +174,27 @@ export default function Room() {
                   role="tab"
                   aria-selected={mobileTab === id}
                   onClick={() => setMobileTab(id)}
-                  className={`flex-1 py-2 ${mobileTab === id ? 'border-b-2 border-emerald-400 text-white' : 'text-zinc-500'}`}
+                  className={`flex-1 py-2 ${mobileTab === id ? 'border-b-2 border-zinc-100 text-white' : 'text-zinc-500'}`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-              <div className={`${mobileTab === 'code' ? 'hidden' : 'flex'} min-h-0 flex-col border-r border-zinc-800 lg:flex`}>
-                <div className={`${mobileTab === 'problem' ? 'block' : 'hidden'} min-h-0 flex-1 lg:block`}>
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 bg-workspace p-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+              <div className={`${mobileTab === 'code' ? 'hidden' : 'flex'} min-h-0 flex-col gap-2 lg:flex`}>
+                <Panel
+                  className={`${mobileTab === 'problem' ? 'flex' : 'hidden'} flex-1 lg:flex`}
+                  tabs={[['description', 'Description', FileText]]}
+                  bodyClassName="overflow-y-auto"
+                >
                   <ProblemView problem={problem} />
-                </div>
-                <div className={`${mobileTab === 'chat' ? 'block flex-1' : 'hidden'} min-h-0 border-t border-zinc-800 lg:block lg:h-48 lg:flex-none lg:shrink-0`}>
+                </Panel>
+                <Panel
+                  className={`${mobileTab === 'chat' ? 'flex flex-1' : 'hidden'} lg:flex lg:h-52 lg:flex-none lg:shrink-0`}
+                  tabs={[['chat', `Chat${messages.length ? ` (${messages.length})` : ''}`, MessagesSquare]]}
+                >
                   <Chat roomId={roomId} messages={messages} meId={user.id} />
-                </div>
+                </Panel>
               </div>
               <div className={`${mobileTab === 'code' ? 'block' : 'hidden'} min-h-0 lg:block`}>
                 {editorMounted && (

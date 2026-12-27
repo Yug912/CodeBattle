@@ -49,7 +49,7 @@ export default function AuthPage({ mode }) {
   );
 
   return (
-    <div className="mx-auto grid min-h-[calc(100vh-3.5rem)] max-w-6xl items-center gap-12 px-4 py-10 lg:grid-cols-2">
+    <div className="mx-auto grid min-h-[calc(100vh-3rem)] max-w-6xl items-center gap-12 px-4 py-10 lg:grid-cols-2">
       <aside className="relative hidden overflow-hidden rounded-2xl border border-line bg-surface-1 p-10 lg:block">
         <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-emerald-500/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -right-16 h-72 w-72 rounded-full bg-sky-500/10 blur-3xl" />
@@ -98,9 +98,9 @@ export default function AuthPage({ mode }) {
         </form>
         <p className="mt-5 text-center text-sm text-zinc-400">
           {isRegister ? (
-            <>Already have an account? <Link className="font-medium text-emerald-400 hover:text-emerald-300" to="/login">Log in</Link></>
+            <>Already have an account? <Link className="font-medium text-brand-400 hover:text-brand-300" to="/login">Log in</Link></>
           ) : (
-            <>New here? <Link className="font-medium text-emerald-400 hover:text-emerald-300" to="/register">Create an account</Link></>
+            <>New here? <Link className="font-medium text-brand-400 hover:text-brand-300" to="/register">Create an account</Link></>
           )}
         </p>
       </div>

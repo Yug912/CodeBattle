@@ -33,9 +33,9 @@ export default function ContestLeaderboard({ data, meId }) {
     return <EmptyState icon={BarChart3} title="No participants yet">The standings fill in as people join and submit.</EmptyState>;
   }
   return (
-    <div className="overflow-x-auto rounded-xl border border-zinc-800">
-      <table className="w-full min-w-[520px] text-sm">
-        <thead className="bg-zinc-900 text-left text-xs uppercase tracking-wide text-zinc-500">
+    <div className="overflow-x-auto">
+      <table className="lc-table w-full min-w-[520px] text-sm">
+        <thead className="text-left">
           <tr>
             <th className="px-3 py-3">#</th>
             <th className="px-3 py-3">Player</th>
@@ -47,9 +47,9 @@ export default function ContestLeaderboard({ data, meId }) {
             {showWarnings && <th className="px-3 py-3 text-right" title="Proctoring warnings (host only)"><TriangleAlert size={13} className="ml-auto" /></th>}
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-800">
+        <tbody>
           {data.rows.map((r) => (
-            <tr key={r.user.id} className={`${r.user.id === meId ? 'bg-emerald-500/5' : ''} ${r.disqualified ? 'opacity-60' : ''}`}>
+            <tr key={r.user.id} className={`${r.user.id === meId ? 'bg-brand-500/10' : ''} ${r.disqualified ? 'opacity-60' : ''}`}>
               <td className="px-3 py-2 font-mono text-zinc-400">
                 {r.disqualified ? (
                   <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-xs font-semibold text-rose-300" title="Removed after too many proctoring warnings">DQ</span>

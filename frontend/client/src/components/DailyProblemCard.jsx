@@ -24,7 +24,7 @@ export default function DailyProblemCard({ problems }) {
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium uppercase tracking-wide text-amber-300"><Sun size={13} /> Problem of the day</span>
         <span className="whitespace-nowrap font-mono text-zinc-500" title="A new problem every day at 00:00 UTC">next in {hm(msUntilNextDay(now))}</span>
       </div>
-      <div className="mt-2 font-semibold group-hover:text-emerald-300">{p.title}</div>
+      <div className="mt-2 font-semibold group-hover:text-brand-300">{p.title}</div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <DifficultyBadge difficulty={p.difficulty} />
         {p.tags.slice(0, 2).map((t) => (

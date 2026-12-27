@@ -5,7 +5,7 @@ import { api } from '../../lib/api';
 import { formatDateTime, formatElapsed, VERDICTS } from '../../lib/format';
 import Spinner from '../../components/Spinner';
 import DifficultyBadge from '../../components/DifficultyBadge';
-import { EDITOR_THEME, defineEditorTheme } from '../../lib/editorTheme';
+import { defineEditorTheme, useEditorTheme } from '../../lib/editorTheme';
 
 const EVENT = {
   fullscreen_exit: 'Left full screen',
@@ -19,6 +19,7 @@ const MONACO = { python: 'python', javascript: 'javascript', cpp: 'cpp', java: '
 
 /** One candidate: per-problem results, every submission with code, proctoring timeline */
 export default function CandidateReport() {
+  const editorTheme = useEditorTheme();
   const { id, userId } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -126,7 +127,7 @@ export default function CandidateReport() {
                 <span className="ml-auto text-xs text-zinc-500">{sel.language} · {formatElapsed(sel.offsetMs)} into the test</span>
               </div>
               <div className="h-[520px]">
-                <Editor theme={EDITOR_THEME} beforeMount={defineEditorTheme} language={MONACO[sel.language] ?? sel.language} value={sel.code} options={{ readOnly: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false }} />
+                <Editor theme={editorTheme} beforeMount={defineEditorTheme} language={MONACO[sel.language] ?? sel.language} value={sel.code} options={{ readOnly: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false }} />
               </div>
             </div>
           ) : (

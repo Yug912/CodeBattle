@@ -9,10 +9,12 @@ export const VERDICTS = {
 };
 
 export const DIFFICULTY_CLS = {
-  easy: 'text-emerald-400 bg-emerald-500/10',
-  medium: 'text-amber-400 bg-amber-500/10',
-  hard: 'text-rose-400 bg-rose-500/10',
+  easy: 'text-easy bg-easy/10',
+  medium: 'text-medium bg-medium/10',
+  hard: 'text-hard bg-hard/10',
 };
+/** Difficulty as plain coloured text (problem tables) */
+export const DIFFICULTY_TEXT = { easy: 'text-easy', medium: 'text-medium', hard: 'text-hard' };
 
 const escapeHtml = (s) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

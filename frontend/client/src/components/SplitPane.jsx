@@ -47,7 +47,7 @@ export function SplitPane({ left, right, storageKey = 'cb_split', initial = 0.45
   return (
     <div
       ref={box}
-      className={`flex min-h-0 flex-col lg:flex-row ${dragging ? 'cursor-col-resize select-none' : ''} ${className}`}
+      className={`flex min-h-0 flex-col gap-2 lg:flex-row lg:gap-0 ${dragging ? 'cursor-col-resize select-none' : ''} ${className}`}
       style={{ '--split': `${ratio * 100}%` }}
     >
       <div className="min-h-0 min-w-0 lg:w-[var(--split)] lg:shrink-0">{left}</div>
@@ -62,9 +62,10 @@ export function SplitPane({ left, right, storageKey = 'cb_split', initial = 0.45
         onPointerUp={() => setDragging(false)}
         onDoubleClick={() => setRatio(initial)}
         onKeyDown={onKey}
-        className={`group relative hidden w-1.5 shrink-0 cursor-col-resize bg-zinc-800 transition-colors hover:bg-emerald-500/60 focus:bg-emerald-500/60 focus:outline-none lg:block ${dragging ? 'bg-emerald-500' : ''}`}
+        className="group relative hidden w-2 shrink-0 cursor-col-resize focus:outline-none lg:block"
       >
-        <span className="absolute left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded bg-zinc-500 group-hover:bg-white" />
+        {/* LeetCode-style: the gap between panels is the handle; a line shows on hover or while dragging */}
+        <span className={`absolute inset-y-2 left-1/2 w-0.5 -translate-x-1/2 rounded-full transition-colors ${dragging ? 'bg-brand-400' : 'bg-transparent group-hover:bg-brand-400/70 group-focus-visible:bg-brand-400/70'}`} />
       </div>
       <div className="min-h-0 min-w-0 flex-1">{right}</div>
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
-  BarChart3, Briefcase, ChevronDown, Code2, LogOut, Menu, PenSquare, Search, Swords, Trophy, User, Volume2, VolumeX, X, DoorOpen,
+  BarChart3, Briefcase, ChevronDown, Code2, LogOut, Menu, Moon, PenSquare, Search, Sun, Swords, Trophy, User, Volume2, VolumeX, X, DoorOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
@@ -9,6 +9,23 @@ import { useFocusMode } from '../context/FocusContext';
 import { sound } from '../lib/sound';
 import Logo from './Logo';
 import Avatar, { TierBadge } from './Avatar';
+import { useTheme } from '../context/ThemeContext';
+
+/** Sun / moon button that switches between light and dark mode */
+function ThemeToggle() {
+  const { theme, toggle } = useTheme();
+  const light = theme === 'light';
+  return (
+    <button
+      className="focus-ring rounded-lg p-2 text-zinc-400 transition hover:bg-white/[0.07] hover:text-white"
+      onClick={toggle}
+      aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'}
+      title={light ? 'Dark mode' : 'Light mode'}
+    >
+      {light ? <Moon size={17} /> : <Sun size={17} />}
+    </button>
+  );
+}
 
 const DOT = {
   connected: 'bg-emerald-400',
@@ -20,7 +37,7 @@ const DOT = {
 
 const NAV = [
   ['/', 'Lobby', Swords, true],
-  ['/problems', 'Practice', Code2],
+  ['/problems', 'Problems', Code2],
   ['/contests', 'Contests', Trophy],
   ['/challenges', 'Create', PenSquare],
   ['/leaderboard', 'Leaderboard', BarChart3],
@@ -103,40 +120,44 @@ export default function Navbar() {
     setMuted(!muted);
   };
 
-  const link = ({ isActive }) =>
-    `focus-ring flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition ${isActive ? 'bg-white/[0.07] text-white' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`;
+  // Desktop: plain text links with an underline on the active page (LeetCode-style). Mobile: a stacked list with icons.
+  const deskLink = ({ isActive }) =>
+    `focus-ring relative flex h-12 items-center gap-1.5 whitespace-nowrap px-3 text-sm transition after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full ${isActive ? 'text-white after:bg-zinc-100' : 'text-zinc-400 after:bg-transparent hover:text-white'}`;
+  const mobileLink = ({ isActive }) =>
+    `focus-ring flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-white/[0.07] text-white' : 'text-zinc-400 hover:text-white'}`;
 
-  const links = user && (
-    <>
-      {NAV.map(([to, label, Icon, end]) => (
-        <NavLink key={to} to={to} end={end} className={link}>
-          <Icon size={16} strokeWidth={1.9} /> {label}
-        </NavLink>
-      ))}
-      {currentRoomId && (
-        <NavLink to={`/room/${currentRoomId}`} className={link}>
-          <DoorOpen size={16} strokeWidth={1.9} /> My room
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-        </NavLink>
-      )}
-    </>
-  );
+  const links = (mobile) =>
+    user && (
+      <>
+        {NAV.map(([to, label, Icon, end]) => (
+          <NavLink key={to} to={to} end={end} className={mobile ? mobileLink : deskLink}>
+            {mobile && <Icon size={16} strokeWidth={1.9} />} {label}
+          </NavLink>
+        ))}
+        {currentRoomId && (
+          <NavLink to={`/room/${currentRoomId}`} className={mobile ? mobileLink : deskLink}>
+            {mobile && <DoorOpen size={16} strokeWidth={1.9} />} My room
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+          </NavLink>
+        )}
+      </>
+    );
 
   if (focus) return null; // proctored contest in progress: no way out through the nav
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface-0/75 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
+    <header className="sticky top-0 z-30 border-b border-line bg-surface-1">
+      <div className="mx-auto flex h-12 max-w-[1440px] items-center gap-5 px-4">
         <Link to="/" className="focus-ring flex shrink-0 items-center rounded-md" aria-label="CodeBattle home">
           <Logo />
         </Link>
-        {user && <nav className="hidden gap-0.5 lg:flex">{links}</nav>}
+        {user && <nav className="hidden lg:flex">{links(false)}</nav>}
 
         <div className="ml-auto flex items-center gap-2 text-sm">
           {user ? (
             <>
               <button
-                className="focus-ring hidden items-center gap-2 whitespace-nowrap rounded-lg border border-line bg-surface-1 px-2.5 py-1.5 text-xs text-zinc-400 hover:border-zinc-700 hover:text-zinc-200 xl:flex"
+                className="focus-ring hidden items-center gap-2 whitespace-nowrap rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-xs text-zinc-400 hover:bg-white/[0.1] hover:text-zinc-200 xl:flex"
                 onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
                 title="Quick search"
               >
@@ -146,6 +167,7 @@ export default function Navbar() {
                 <span className={`h-2 w-2 rounded-full ${DOT[status]}`} />
                 <span className="tabular">{online.length}</span> online
               </span>
+              <ThemeToggle />
               <UserMenu user={user} muted={muted} toggleMute={toggleMute} logout={logout} />
               <button
                 className="btn-ghost px-2 py-1.5 lg:hidden"
@@ -158,6 +180,7 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <ThemeToggle />
               <Link to="/login" className="btn-ghost py-1.5">Log in</Link>
               <Link to="/register" className="btn-primary py-1.5">Sign up</Link>
             </>
@@ -166,7 +189,7 @@ export default function Navbar() {
       </div>
 
       {user && menuOpen && (
-        <nav className="space-y-1 border-t border-line px-4 py-3 lg:hidden">{links}</nav>
+        <nav className="space-y-1 border-t border-line px-4 py-3 lg:hidden">{links(true)}</nav>
       )}
     </header>
   );

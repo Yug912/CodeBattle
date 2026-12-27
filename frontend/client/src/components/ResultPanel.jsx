@@ -1,65 +1,100 @@
+import { useEffect, useState } from 'react';
+import { Check, Clock, Loader2, X } from 'lucide-react';
 import { VERDICTS } from '../lib/format';
 
-function Pre({ label, children }) {
+/** Labelled grey box for input / output / expected (LeetCode-style) */
+function Box({ label, children, tone }) {
   if (children === undefined || children === null || children === '') return null;
   return (
     <div>
-      <div className="label">{label}</div>
-      <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-zinc-950 p-2 font-mono text-xs">{children}</pre>
+      <div className="mb-1.5 text-xs font-medium text-zinc-400">{label}</div>
+      <pre className={`max-h-44 overflow-auto whitespace-pre-wrap rounded-lg bg-white/[0.06] px-3 py-2.5 font-mono text-[13px] leading-relaxed ${tone ?? 'text-zinc-100'}`}>{children}</pre>
     </div>
   );
 }
 
-/** Shows either a Run result ({ kind:'run', ...RunResult }) or a Submission ({ kind:'submit', ...Submission }). */
-export default function ResultPanel({ result, busy, points }) {
-  if (busy) return <div className="p-4 text-sm text-zinc-400">Judging…</div>;
-  if (!result) return <div className="p-4 text-sm text-zinc-500">Run your code with custom input, or submit it against all the tests.</div>;
+function Verdict({ label, cls, extra }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h3 className={`text-xl font-semibold ${cls}`}>{label}</h3>
+      {extra && <span className="flex items-center gap-1 text-sm text-zinc-400">{extra}</span>}
+    </div>
+  );
+}
 
+function Empty({ children }) {
+  return <div className="flex h-full min-h-24 items-center justify-center p-4 text-center text-sm text-zinc-500">{children}</div>;
+}
+
+/** Sample results: verdict, then one chip per case (✓/✗) and the selected case's data */
+function Samples({ result }) {
+  const firstFail = result.results.findIndex((r) => !r.passed);
+  const [sel, setSel] = useState(Math.max(0, firstFail));
+  useEffect(() => setSel(Math.max(0, firstFail)), [result, firstFail]);
+  const all = result.passed === result.total;
+  const r = result.results[sel];
+  return (
+    <div className="space-y-4 p-4">
+      <Verdict
+        label={all ? 'Accepted' : 'Wrong Answer'}
+        cls={all ? 'text-emerald-400' : 'text-rose-400'}
+        extra={<>{result.passed}/{result.total} sample cases passed{all && <span className="text-zinc-500">· hidden tests may still differ</span>}</>}
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {result.results.map((c, i) => (
+          <button
+            key={c.index}
+            onClick={() => setSel(i)}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${sel === i ? 'bg-white/[0.12] text-white' : 'text-zinc-400 hover:bg-white/[0.06]'}`}
+          >
+            {c.passed ? <Check size={13} className="text-emerald-400" /> : <X size={13} className="text-rose-400" />} Case {c.index + 1}
+          </button>
+        ))}
+      </div>
+      {r && (
+        <div className="space-y-3">
+          {r.status !== 'OK' && <div className={`text-sm font-medium ${VERDICTS[r.status]?.cls ?? 'text-rose-400'}`}>{VERDICTS[r.status]?.label}</div>}
+          <Box label="Input">{r.input}</Box>
+          <Box label="Output" tone={r.passed ? undefined : 'text-rose-300'}>{r.output || '(empty)'}</Box>
+          <Box label="Expected">{r.expected}</Box>
+          <Box label="stderr" tone="text-amber-200">{r.stderr}</Box>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Shows a Run result ({ kind:'run' }), sample results ({ kind:'samples' }) or a Submission ({ kind:'submit' }). */
+export default function ResultPanel({ result, busy, points }) {
+  if (busy) {
+    return (
+      <Empty>
+        <span className="flex items-center gap-2 text-zinc-400"><Loader2 size={16} className="animate-spin" /> Judging…</span>
+      </Empty>
+    );
+  }
+  if (!result) return <Empty>You must run your code first.</Empty>;
   if (result.kind === 'error') return <div className="p-4 text-sm text-rose-400">{result.message}</div>;
 
   if (result.kind === 'samples') {
     if (result.compileError) {
       return (
-        <div className="space-y-2 p-4">
-          <div className="font-semibold text-fuchsia-400">Compilation Error</div>
-          <Pre label="Compiler output">{result.compileError}</Pre>
+        <div className="space-y-3 p-4">
+          <Verdict label="Compile Error" cls="text-rose-400" />
+          <Box label="Compiler output" tone="text-rose-300">{result.compileError}</Box>
         </div>
       );
     }
-    const all = result.passed === result.total;
-    return (
-      <div className="space-y-3 p-4">
-        <div className={`text-sm font-semibold ${all ? 'text-emerald-400' : 'text-amber-400'}`}>
-          {all ? '✓' : '✗'} {result.passed}/{result.total} samples passed
-          {all && <span className="ml-2 font-normal text-zinc-500">· hidden tests may still differ, so submit to find out</span>}
-        </div>
-        {result.results.map((r) => (
-          <details key={r.index} open={!r.passed} className={`rounded-lg border ${r.passed ? 'border-emerald-500/30' : 'border-rose-500/40'}`}>
-            <summary className="cursor-pointer select-none px-3 py-2 text-sm">
-              <span className={r.passed ? 'text-emerald-400' : 'text-rose-400'}>{r.passed ? '✓' : '✗'}</span> Sample {r.index + 1}
-              <span className="ml-2 text-xs text-zinc-500">{r.status !== 'OK' ? VERDICTS[r.status]?.label : `${r.timeMs} ms`}</span>
-            </summary>
-            <div className="grid gap-2 px-3 pb-3 sm:grid-cols-3">
-              <Pre label="Input">{r.input}</Pre>
-              <Pre label="Expected">{r.expected}</Pre>
-              <Pre label="Your output">{r.output || '(empty)'}</Pre>
-            </div>
-            {r.stderr && <div className="px-3 pb-3"><Pre label="stderr">{r.stderr}</Pre></div>}
-          </details>
-        ))}
-      </div>
-    );
+    return <Samples result={result} />;
   }
 
   if (result.kind === 'run') {
     const v = VERDICTS[result.status] ?? VERDICTS.OK;
     return (
       <div className="space-y-3 p-4">
-        <div className={`text-sm font-semibold ${v.cls}`}>
-          {v.label} <span className="font-normal text-zinc-500">· {result.timeMs} ms</span>
-        </div>
-        <Pre label="stdout">{result.stdout || '(empty)'}</Pre>
-        <Pre label="stderr">{result.stderr}</Pre>
+        <Verdict label={v.label} cls={v.cls} extra={<><Clock size={13} /> Runtime: {result.timeMs} ms</>} />
+        <Box label="Output">{result.stdout || '(empty)'}</Box>
+        <Box label="stderr" tone="text-amber-200">{result.stderr}</Box>
       </div>
     );
   }
@@ -67,28 +102,30 @@ export default function ResultPanel({ result, busy, points }) {
   const v = VERDICTS[result.verdict];
   const f = result.firstFailed;
   return (
-    <div className="space-y-3 p-4">
-      <div className={`rounded-lg border px-3 py-2 ${v.bg}`}>
-        <span className={`font-semibold ${v.cls}`}>{v.label}</span>
-        <span className="ml-2 text-sm text-zinc-400">
-          {result.passed}/{result.total} tests · {result.timeMs} ms
-        </span>
+    <div className="space-y-4 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <Verdict label={v.label} cls={v.cls} extra={<>{result.passed} / {result.total} testcases passed</>} />
         {result.score != null && (
-          <span className="float-right font-mono text-sm font-semibold text-emerald-300">
+          <span className="rounded-md bg-emerald-500/10 px-2.5 py-1 font-mono text-sm font-semibold text-emerald-300">
             {result.score}{points ? ` / ${points}` : ''} pts
           </span>
         )}
       </div>
-      {result.compileError && <Pre label="Compiler output">{result.compileError}</Pre>}
+      {result.verdict === 'AC' && (
+        <div className="inline-flex items-center gap-2 rounded-lg bg-white/[0.06] px-3 py-2 text-sm">
+          <Clock size={14} className="text-zinc-400" /> Runtime <b className="font-mono">{result.timeMs} ms</b>
+        </div>
+      )}
+      {result.compileError && <Box label="Compiler output" tone="text-rose-300">{result.compileError}</Box>}
       {f && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <div className="text-sm text-zinc-400">
             Failed on test #{f.index + 1} {f.isSample ? '(sample)' : '(hidden)'}
           </div>
-          <Pre label="Input">{f.input}</Pre>
-          <Pre label="Expected">{f.expected}</Pre>
-          <Pre label="Your output">{f.actual}</Pre>
-          <Pre label="stderr">{f.stderr}</Pre>
+          <Box label="Input">{f.input}</Box>
+          <Box label="Output" tone="text-rose-300">{f.actual}</Box>
+          <Box label="Expected">{f.expected}</Box>
+          <Box label="stderr" tone="text-amber-200">{f.stderr}</Box>
         </div>
       )}
     </div>
