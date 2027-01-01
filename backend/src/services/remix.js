@@ -264,7 +264,7 @@ export function rewriteProvider() {
 export const rewriteProblem = (draft, opts) => (rewriteProvider() === 'adaption' ? rewriteWithAdaption(draft, opts) : rewriteWithClaude(draft, opts));
 
 /** Ask whichever provider is configured */
-const ask = (req, { fetchImpl } = {}) => (rewriteProvider() === 'adaption' ? askAdaption(req, { fetchImpl }) : askClaude(req));
+export const ask = (req, { fetchImpl } = {}) => (rewriteProvider() === 'adaption' ? askAdaption(req, { fetchImpl }) : askClaude(req));
 
 /** The independent brute force: a separate AI call that gets the new statement only (never the solution) */
 export const writeBruteForce = (r, opts) => ask({ system: BRUTE_SYSTEM, user: bruteText(r), schema: BruteSchema, name: 'brute_force' }, opts);
@@ -369,6 +369,7 @@ async function verifyRewrite(r, originals, { brute, onStep = () => {} }) {
   await onStep('building the hidden tests');
   const gen = await generateFromProgram({ solution, generator, count: TESTS_PER_PROBLEM, ...LIMITS });
   if (gen.compileError) throw new CheckFailed(`the ${gen.stage === 'generator' ? 'test generator' : 'solution'} does not compile`);
+  if (gen.untrusted) throw new CheckFailed(`the solution ${gen.crashed ? 'crashed' : 'gave different answers'} on generated tests, so its outputs can't be trusted (the test generator may break the problem's limits)`);
   if (gen.tests.length < 3) throw new CheckFailed(`only ${gen.tests.length} usable tests (${gen.skipped[0]?.reason ?? 'generator problem'})`);
 
   return { solution, generator, samples, tests: gen, examples, agree, dryRunPool: dryRunPoolFrom(agree.small, sampleInputs) };

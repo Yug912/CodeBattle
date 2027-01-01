@@ -119,11 +119,15 @@ describe('challenges', () => {
       .set(author.auth)
       .send({ solution, generator, count: 5, samples: [{ input: '2\n', output: '4\n' }] });
     expect(res.status).toBe(200);
+    // 5 asked for: input 3 is bad and 4 is a duplicate, so inputs 6 and 7 are generated to make up the count
     expect(res.body.tests.map((t) => [t.n, t.input, t.output])).toEqual([
       [1, '10\n', '20\n'],
       [2, '20\n', '40\n'],
       [5, '50\n', '100\n'],
+      [6, '60\n', '120\n'],
+      [7, '70\n', '140\n'],
     ]);
+    expect(res.body).toMatchObject({ requested: 5, untrusted: false, crashed: 0, unstable: 0 });
     expect(res.body.duplicates).toBe(1);
     expect(res.body.skipped).toEqual([{ n: 3, reason: expect.stringContaining('generator crashed') }]);
 
@@ -140,9 +144,59 @@ describe('challenges', () => {
       .post('/api/challenges/generate')
       .set(author.auth)
       .send({ solution: { language: 'python', code: 'import time\nn=int(input())\nif n==20: time.sleep(5)\nprint(n)' }, generator: { language: 'python', code: 'print(int(input())*10)' }, count: 2, timeLimitMs: 500 });
-    expect(slow.body.tests.map((t) => t.n)).toEqual([1]);
+    expect(slow.body.tests.map((t) => t.n)).toEqual([1, 3]); // input 3 replaces the slow input 2
     expect(slow.body.skipped[0]).toMatchObject({ n: 2, reason: expect.stringContaining('took too long') });
   });
+
+  it('generate offers no tests when the solution crashes or changes its answer (outputs untrusted)', async () => {
+    const generator = { language: 'python', code: 'print(int(input()))' };
+    // crashes on input 4 (like an array that is too small for the inputs): nothing can be trusted
+    const crash = await api()
+      .post('/api/challenges/generate')
+      .set(author.auth)
+      .send({ solution: { language: 'python', code: 'n=int(input())\nassert n!=4\nprint(n*2)' }, generator, count: 6 });
+    expect(crash.status).toBe(200);
+    expect(crash.body).toMatchObject({ tests: [], untrusted: true, crashed: 1, requested: 6 });
+    expect(crash.body.skipped).toEqual([{ n: 4, reason: expect.stringContaining('crashed') }]);
+
+    // a different answer on the second run: nothing can be trusted either
+    const random = await api()
+      .post('/api/challenges/generate')
+      .set(author.auth)
+      .send({ solution: { language: 'python', code: 'import random\ninput()\nprint(random.random())' }, generator, count: 3 });
+    expect(random.body).toMatchObject({ tests: [], untrusted: true, crashed: 0 });
+    expect(random.body.unstable).toBeGreaterThan(0);
+    expect(random.body.skipped[0].reason).toMatch(/different answers/);
+  });
+
+  it('big test sets: up to 8 MB in total saves; more is refused with a clear message', async () => {
+    const big = (kb) => `${'7 '.repeat(kb * 512)}\n`; // kb KB of input
+    // 14 tests of 200 KB = 2.8 MB: used to fail with "Payload too large" (the old 2 MB limit)
+    const ok = await api()
+      .post('/api/challenges')
+      .set(author.auth)
+      .send(challengeBody({ title: 'Big Tests', hiddenTests: Array.from({ length: 14 }, () => ({ input: big(200), output: '1\n' })) }));
+    expect(ok.status).toBe(201);
+    // 40 tests of 250 KB = 10 MB: over the 8 MB total
+    const tooBig = await api()
+      .post('/api/challenges')
+      .set(author.auth)
+      .send(challengeBody({ title: 'Too Big', hiddenTests: Array.from({ length: 40 }, () => ({ input: big(250), output: '1\n' })) }));
+    expect(tooBig.status).toBe(400);
+    expect(tooBig.body.error.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'hiddenTests', message: expect.stringMatching(/at most 8 MB; these are 9\.8 MB/) })]));
+  });
+
+  it('generation stops adding tests before the 8 MB total', async () => {
+    const res = await api()
+      .post('/api/challenges/generate')
+      .set(author.auth)
+      .send({ solution: { language: 'python', code: 'print(1)' }, generator: { language: 'python', code: "i=int(input())\nprint(str(i)+' '+'x'*250000)" }, count: 40 });
+    expect(res.status).toBe(200);
+    expect(res.body.totalBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+    expect(res.body.tests.length).toBeGreaterThan(25);
+    expect(res.body.tests.length).toBeLessThan(40);
+    expect(res.body.skipped.some((k) => /under 8 MB in total/.test(k.reason))).toBe(true);
+  }, 120_000);
 
   it('saves the generator with the challenge (author only)', async () => {
     const body = { ...challengeBody(), generator: { language: 'cpp', code: 'int main(){}' } };
