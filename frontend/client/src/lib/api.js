@@ -52,6 +52,12 @@ export const api = {
   register: (body) => request('/auth/register', { method: 'POST', body }),
   login: (body) => request('/auth/login', { method: 'POST', body }),
   me: () => request('/auth/me'),
+  updateMe: (body) => request('/auth/me', { method: 'PATCH', body }),
+  authProviders: () => request('/auth/providers'),
+  googleLogin: (credential, username, password) =>
+    request('/auth/google', { method: 'POST', body: { credential, ...(username && { username }), ...(password && { password }) } }),
+  forgotPassword: (email) => request('/auth/forgot-password', { method: 'POST', body: { email } }),
+  resetPassword: (body) => request('/auth/reset-password', { method: 'POST', body }),
   problems: (difficulty, source) => {
     const q = new URLSearchParams();
     if (difficulty) q.set('difficulty', difficulty);
@@ -62,6 +68,7 @@ export const api = {
   languages: () => request('/judge/languages'),
   run: (body) => request('/judge/run', { method: 'POST', body }),
   submit: (body) => request('/submissions', { method: 'POST', body }),
+  getSubmission: (id) => request(`/submissions/${id}`),
   mySubmissions: (problem) => request(`/submissions/mine${problem ? `?problem=${encodeURIComponent(problem)}` : ''}`),
   runSamples: (body) => request('/judge/run-samples', { method: 'POST', body }),
   myMatches: () => request('/matches/mine'),
@@ -122,6 +129,9 @@ export const api = {
   contestLeaderboard: (slug) => request(`/contests/${encodeURIComponent(slug)}/leaderboard`),
   reportViolation: (slug, type, { keepalive } = {}) =>
     request(`/contests/${encodeURIComponent(slug)}/violations`, { method: 'POST', body: { type }, keepalive }),
+  reinstateParticipant: (slug, userId, warnings) =>
+    request(`/contests/${encodeURIComponent(slug)}/participants/${encodeURIComponent(userId)}/reinstate`, { method: 'POST', body: { warnings } }),
+  finishContest: (slug) => request(`/contests/${encodeURIComponent(slug)}/finish`, { method: 'POST' }),
   dryRunCounts: (slugs) => request(`/contests/dry-run/counts?slugs=${encodeURIComponent(slugs.join(','))}`),
   dryRun: (slug, problemSlug) => request(`/contests/${encodeURIComponent(slug)}/problems/${encodeURIComponent(problemSlug)}/dry-run`),
   startDryRun: (slug, problemSlug) =>

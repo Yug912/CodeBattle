@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { SkeletonLine, SkeletonRows } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import RatingChart from '../components/RatingChart';
-import { CalendarDays, CheckCircle2, FileCode2, Gauge, History, LineChart, Lock, Plus, Swords, Target, Trophy, Users } from 'lucide-react';
+import { CalendarDays, CheckCircle2, FileCode2, Gauge, History, KeyRound, LineChart, Lock, Mail, Pencil, Plus, Swords, Target, Trophy, Users } from 'lucide-react';
+import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import Avatar, { TierBadge } from '../components/Avatar';
 import BotBadge from '../components/BotBadge';
@@ -119,6 +120,137 @@ function Stat({ icon: Icon, label, value, sub }) {
   );
 }
 
+/** Only on your own profile: your email, how you sign in, and changing your username */
+function MyAccount({ me }) {
+  const { updateUsername } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(me.username);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(e) {
+    e.preventDefault();
+    const next = name.trim();
+    if (next === me.username) return setEditing(false);
+    setBusy(true);
+    setError(null);
+    try {
+      const user = await updateUsername(next);
+      toast.success(`Your username is now ${user.username}`);
+      setEditing(false);
+      navigate(`/u/${user.username}`, { replace: true });
+    } catch (err) {
+      setError(err.details?.[0]?.message ?? err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const signIn = [me.google && 'Google', me.hasPassword && 'email and password'].filter(Boolean);
+  return (
+    <div className="space-y-2 border-t border-line pt-4 text-sm" data-testid="my-account">
+      {editing ? (
+        <form onSubmit={save} className="space-y-2">
+          <label className="label" htmlFor="new-username">Username</label>
+          <input
+            id="new-username"
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            minLength={3}
+            maxLength={20}
+            pattern="[A-Za-z0-9_]{3,20}"
+            title="3-20 letters, numbers or _"
+            required
+            autoFocus
+          />
+          <p className={`text-xs ${error ? 'text-rose-400' : 'text-zinc-500'}`}>{error ?? '3-20 letters, numbers or _. Old links to your profile stop working.'}</p>
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary py-1.5" onClick={() => { setEditing(false); setName(me.username); setError(null); }}>Cancel</button>
+            <button className="btn-primary py-1.5" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="inline-flex items-center gap-1.5 text-brand-400 hover:text-brand-300" onClick={() => setEditing(true)}>
+          <Pencil size={13} /> Edit username
+        </button>
+      )}
+      <p className="flex items-center gap-1.5 break-all text-zinc-300" title="Only you can see this">
+        <Mail size={14} className="shrink-0 text-zinc-400" /> {me.email}
+      </p>
+      {signIn.length > 0 && <p className="text-xs text-zinc-500">Signs in with {signIn.join(' or ')}</p>}
+      <p className="text-xs text-zinc-500">Only you can see your email.</p>
+      <PasswordForm hasPassword={!!me.hasPassword} />
+    </div>
+  );
+}
+
+/** Set a first password (Google accounts) or change it (needs the current one) */
+function PasswordForm({ hasPassword }) {
+  const { setPassword } = useAuth();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setCurrent('');
+    setNext('');
+    setAgain('');
+    setError(null);
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (next !== again) return setError("The new passwords don't match");
+    setBusy(true);
+    setError(null);
+    try {
+      await setPassword(next, hasPassword ? current : undefined);
+      toast.success(hasPassword ? 'Password changed' : 'Password set. You can now also log in with your email and password.');
+      close();
+    } catch (err) {
+      setError(err.details?.[0]?.message ?? err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="inline-flex items-center gap-1.5 text-brand-400 hover:text-brand-300" onClick={() => setOpen(true)}>
+        <KeyRound size={13} /> {hasPassword ? 'Change password' : 'Set a password'}
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={save} className="space-y-2" data-testid="password-form">
+      {!hasPassword && <p className="text-xs text-zinc-500">Lets you also log in with your email and password, e.g. where Google sign-in isn't available.</p>}
+      {hasPassword && (
+        <>
+          <label className="label" htmlFor="current-password">Current password</label>
+          <input id="current-password" type="password" className="input" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+        </>
+      )}
+      <label className="label" htmlFor="new-password">New password</label>
+      <input id="new-password" type="password" className="input" value={next} onChange={(e) => setNext(e.target.value)} minLength={6} maxLength={128} autoComplete="new-password" placeholder="At least 6 characters" required />
+      <label className="label" htmlFor="new-password-again">New password again</label>
+      <input id="new-password-again" type="password" className="input" value={again} onChange={(e) => setAgain(e.target.value)} minLength={6} maxLength={128} autoComplete="new-password" required />
+      {error && <p className="text-xs text-rose-400">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" className="btn-secondary py-1.5" onClick={close}>Cancel</button>
+        <button className="btn-primary py-1.5" disabled={busy}>{busy ? 'Saving…' : hasPassword ? 'Change password' : 'Set password'}</button>
+      </div>
+    </form>
+  );
+}
+
 export default function Profile() {
   const { username } = useParams();
   const { user: me } = useAuth();
@@ -163,6 +295,7 @@ export default function Profile() {
         <div className="text-sm">
           <span className="text-zinc-400">Rank </span><span className="font-semibold tabular">{stats.rank.toLocaleString()}</span>
         </div>
+        {isSelf && <MyAccount me={me} />}
         <p className="flex items-center gap-1.5 text-sm text-zinc-400">
           <CalendarDays size={14} /> Joined {new Date(user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
         </p>

@@ -6,6 +6,7 @@ import Navbar from './components/Navbar';
 import ConnectionBanner from './components/ConnectionBanner';
 import ProtectedRoute from './components/ProtectedRoute';
 import AuthPage from './pages/AuthPage';
+import ForgotPassword from './pages/ForgotPassword';
 import Lobby from './pages/Lobby';
 import Problems from './pages/Problems';
 import Practice from './pages/Practice';
@@ -50,6 +51,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/" element={<Home />} />
         <Route path="/problems" element={Protected(<Problems />)} />
         <Route path="/problems/:slug" element={Protected(<Practice />)} />

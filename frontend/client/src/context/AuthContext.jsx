@@ -49,7 +49,16 @@ export function AuthProvider({ children }) {
       loading,
       login: (email, password) => api.login({ email, password }).then(handleAuth),
       register: (username, email, password) => api.register({ username, email, password }).then(handleAuth),
+      // a new Google user gets { needsUsername, suggestedUsername } back instead of being logged in
+      loginWithGoogle: (credential, username, password) =>
+        api.googleLogin(credential, username, password).then((r) => (r.needsUsername ? r : handleAuth(r))),
+      resetPassword: (email, code, password) => api.resetPassword({ email, code, password }).then(handleAuth),
       refreshUser: () => api.me().then(({ user }) => setUser(user)),
+      // new username → new token (the token carries the username)
+      updateUsername: (username) => api.updateMe({ username }).then(handleAuth),
+      // set a first password (Google accounts) or change it (needs the current one)
+      setPassword: (newPassword, currentPassword) =>
+        api.updateMe({ newPassword, ...(currentPassword && { currentPassword }) }).then(handleAuth),
       logout,
     }),
     [token, user, loading, handleAuth, logout],
