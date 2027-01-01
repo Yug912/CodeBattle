@@ -5,7 +5,9 @@ const userSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, unique: true, trim: true, minlength: 3, maxlength: 20 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    passwordHash: { type: String, required: true, select: false },
+    // Google-only accounts have no password until they set one with "Forgot password"
+    passwordHash: { type: String, required: function () { return !this.googleId; }, select: false },
+    googleId: { type: String, unique: true, sparse: true, select: false },
     rating: { type: Number, default: 1200 },
     wins: { type: Number, default: 0 },
     losses: { type: Number, default: 0 },
@@ -19,6 +21,7 @@ userSchema.methods.setPassword = async function (password) {
   this.passwordHash = await bcrypt.hash(password, 10);
 };
 userSchema.methods.checkPassword = function (password) {
+  if (!this.passwordHash) return Promise.resolve(false);
   return bcrypt.compare(password, this.passwordHash);
 };
 userSchema.methods.toPublic = function () {

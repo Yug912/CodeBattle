@@ -19,7 +19,27 @@ import { env } from '../config/env.js';
 
 const router = Router();
 
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, standardHeaders: true, legacyHeaders: false });
+// Log in / sign up: a high limit per network address, because a whole college lab can share one address.
+// Addresses in RATE_LIMIT_ALLOW_IPS (e.g. the college's) are never limited.
+const allowListed = (req) => env.rateLimitAllowIps.includes(req.ip);
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: () => env.authIpLimit,
+  skip: allowListed,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { message: 'Too many requests from this network. Wait a few minutes and try again.' } },
+});
+// Wrong passwords are counted per account (successful logins don't count), so guessing is still stopped
+const loginFailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: () => env.loginFailLimit,
+  keyGenerator: (req) => `login:${String(req.valid.body.email).toLowerCase()}`,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { message: 'Too many wrong passwords for this account. Wait 15 minutes or reset your password.' } },
+});
 // Per-user limit on judge endpoints (keyed by user id, since requireAuth runs first)
 const judgeLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -40,8 +60,23 @@ router.get('/health', (_req, res) =>
 
 // Auth
 router.post('/auth/register', authLimiter, validate(auth.registerSchema), auth.register);
-router.post('/auth/login', authLimiter, validate(auth.loginSchema), auth.login);
+router.post('/auth/login', authLimiter, validate(auth.loginSchema), loginFailLimiter, auth.login);
 router.get('/auth/me', requireAuth, auth.me);
+router.patch('/auth/me', requireAuth, validate(auth.updateMeSchema), auth.updateMe);
+router.get('/auth/providers', auth.providers);
+router.post('/auth/google', authLimiter, validate(auth.googleSchema), auth.google);
+// forgot password: the usual per-address limit, plus RESET_EMAIL_LIMIT (30) per email per 15 minutes.
+// Emails still go out at most once a minute, and each code stops working after 5 wrong tries.
+const resetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: () => env.resetEmailLimit,
+  keyGenerator: (req) => `reset:${req.valid.body.email}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { message: 'Too many tries for this email. Wait 15 minutes and try again.' } },
+});
+router.post('/auth/forgot-password', authLimiter, validate(auth.forgotSchema), resetLimiter, auth.forgotPassword);
+router.post('/auth/reset-password', authLimiter, validate(auth.resetSchema), resetLimiter, auth.resetPassword);
 
 // Problems (/random must come before /:slug)
 router.get('/problems', optionalAuth, validate(problems.listQuerySchema, 'query'), problems.listProblems);
@@ -53,6 +88,7 @@ router.get('/judge/languages', judge.languages);
 router.post('/judge/run', requireAuth, contests.blockDuringDryRun, judgeLimiter, validate(judge.runSchema), judge.run);
 router.post('/submissions', requireAuth, contests.blockDuringDryRun, judgeLimiter, validate(judge.submitSchema), judge.submit);
 router.get('/submissions/mine', requireAuth, validate(judge.mineQuerySchema, 'query'), judge.mySubmissions);
+router.get('/submissions/:id', requireAuth, judge.getSubmission);
 router.post('/judge/run-samples', requireAuth, contests.blockDuringDryRun, judgeLimiter, validate(judge.runSamplesSchema), judge.runSamples);
 
 // Matches (Day 2)
@@ -103,6 +139,8 @@ router.delete('/contests/:slug', requireAuth, contests.deleteContest);
 router.post('/contests/:slug/join', requireAuth, validate(contests.joinSchema), contests.joinContest);
 router.get('/contests/:slug/leaderboard', optionalAuth, contests.leaderboard);
 router.post('/contests/:slug/violations', requireAuth, validate(contests.violationSchema), contests.reportViolation);
+router.post('/contests/:slug/finish', requireAuth, contests.finishContest);
+router.post('/contests/:slug/participants/:userId/reinstate', requireAuth, validate(contests.reinstateSchema), contests.reinstateParticipant);
 router.get('/contests/:slug/problems/:problemSlug', optionalAuth, contests.contestProblem);
 router.get('/contests/:slug/problems/:problemSlug/dry-run', requireAuth, contests.getDryRun);
 router.post('/contests/:slug/problems/:problemSlug/dry-run/start', requireAuth, contests.startDryRun);
