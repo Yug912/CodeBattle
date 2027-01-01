@@ -38,8 +38,8 @@ export function createApp() {
       credentials: true,
     }),
   );
-  // Challenge authoring uploads test data (up to ~2 MB). Everything else stays at 200 KB.
-  const bigJson = express.json({ limit: '2mb' });
+  // Challenge authoring uploads test data (all tests of a challenge: up to 8 MB, plus JSON escaping). Everything else stays at 200 KB.
+  const bigJson = express.json({ limit: '12mb' });
   const smallJson = express.json({ limit: '200kb' });
   app.use((req, res, next) => (req.path.startsWith('/api/challenges') ? bigJson : smallJson)(req, res, next));
 

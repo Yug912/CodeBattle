@@ -119,6 +119,7 @@ router.post('/contests/remix', requireAuth, remixLimiter, validate(contests.remi
 
 // Saved remix sessions + Contest Assistant (owner-only). Every route that can start AI calls shares one per-user limit.
 const aiLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 20, keyGenerator: (req) => req.user.id, standardHeaders: true, legacyHeaders: false });
+router.post('/challenges/auto-tests', requireAuth, aiLimiter, validate(challenges.autoTestsSchema), challenges.autoTests);
 router.post('/remix-sessions', requireAuth, importLimiter, validate(remixSessions.createSchema), remixSessions.createSession);
 router.get('/remix-sessions', requireAuth, remixSessions.findSession);
 router.get('/remix-sessions/:id', requireAuth, remixSessions.getSession);

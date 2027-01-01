@@ -11,7 +11,8 @@ import { LANGUAGE_IDS } from '../judge/languages.js';
 import { outputsMatch } from '../judge/compare.js';
 import { makeSlug } from '../utils/slug.js';
 import { importProblem, ImportError } from '../services/importer.js';
-import { checkSamples, generateFromProgram } from '../services/testgen.js';
+import { checkSamples, generateFromProgram, MAX_TOTAL_TEST_BYTES, totalTestBytes } from '../services/testgen.js';
+import { AiTestsError, generateTestsWithAi } from '../services/aiTests.js';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../utils/HttpError.js';
 
 const MAX_TEST_BYTES = 256 * 1024;
@@ -46,10 +47,16 @@ export const challengeSchema = z
       .object({ site: z.enum(['leetcode', 'codeforces']), url: z.url().max(300), title: z.string().max(120).default('') })
       .optional(),
   })
-  .refine(
-    (c) => [...c.samples, ...c.hiddenTests].reduce((n, t) => n + t.input.length + t.output.length, 0) <= 1_800_000,
-    'All tests together must be under ~1.8 MB',
-  );
+  .superRefine((c, ctx) => {
+    const total = totalTestBytes([...c.samples, ...c.hiddenTests]);
+    if (total > MAX_TOTAL_TEST_BYTES) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['hiddenTests'],
+        message: `All tests together can be at most 8 MB; these are ${(total / 1024 / 1024).toFixed(1)} MB. Remove or shrink some of the biggest tests.`,
+      });
+    }
+  });
 
 export const validateSchema = z.object({
   language,
@@ -258,3 +265,41 @@ export async function generateTests(req, res) {
   if (sampleCheck) return res.json({ ...sampleCheck, tests: [] });
   res.json(await generateFromProgram({ solution, generator, count, ...limits }));
 }
+
+export const autoTestsSchema = z.object({
+  solution: program, // an ACCEPTED solution
+  statement: z.object({
+    title: z.string().max(200).default(''),
+    description: z.string().max(20_000).default(''),
+    inputFormat: z.string().max(5_000).default(''),
+    outputFormat: z.string().max(5_000).default(''),
+    constraints: z.string().max(5_000).default(''),
+  }),
+  count: z.coerce.number().int().min(1).max(50).default(10),
+  samples: z.array(z.object({ input: io, output: io })).max(5).default([]),
+  timeLimitMs: z.coerce.number().int().min(500).max(10_000).default(2000),
+  memoryLimitMb: z.coerce.number().int().min(64).max(512).default(256),
+});
+
+/**
+ * POST /challenges/auto-tests: "Generate tests with AI". The AI reads the statement and the accepted solution and
+ * writes an input generator plus a limits checker; our judge does every check (see services/aiTests.js).
+ * The solution must pass the samples first. Nothing is saved.
+ */
+export async function autoTests(req, res) {
+  const { solution, statement, count, samples, timeLimitMs, memoryLimitMb } = req.valid.body;
+  if (!`${statement.description}${statement.inputFormat}${statement.constraints}`.trim()) {
+    throw badRequest('Write the statement first (at least the input format and constraints): the AI reads it to make valid inputs.');
+  }
+  const limits = { timeLimitMs, memoryLimitMb };
+  const usable = samples.filter((s) => s.input.trim() && s.output.trim());
+  const sampleCheck = await checkSamples(solution, usable, limits);
+  if (sampleCheck) return res.json({ ...sampleCheck, tests: [] });
+  try {
+    res.json(await generateTestsWithAi({ statement, samples: usable, solution, count, ...limits }));
+  } catch (e) {
+    if (e instanceof AiTestsError) throw new HttpError(502, e.message);
+    throw e;
+  }
+}
+
