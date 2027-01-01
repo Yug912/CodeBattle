@@ -1,7 +1,11 @@
-# Whole CodeBattle stack (Day 5). One command:
-#   cp .env.prod.example .env.prod   # set the secrets
+# Whole CodeBattle stack. One command:
+#   cp .env.prod.example .env.prod   # set the secrets and settings
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 #   open http://localhost:8080
+#
+# With a domain and https (needed for Google sign-in): point the domain at this server, set DOMAIN and
+# TRUST_PROXY=2 in .env.prod, open ports 80 and 443, and add `--profile https` to the command above.
+# Back up the database: ./scripts/backup.sh
 #
 # The judge starts sibling containers through the HOST Docker socket. Bind mounts in those containers resolve on
 # the host, so JUDGE_WORK_DIR must be the same path on the host and inside the API container (mounted 1:1 below).
@@ -25,6 +29,8 @@ services:
     restart: unless-stopped
     depends_on:
       mongo: { condition: service_healthy }
+    # every setting in .env.prod (Google, email, alerts, AI, limits...); the lines below take precedence
+    env_file: .env.prod
     environment:
       MONGO_URI: mongodb://mongo:27017/codebattle
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.prod}
@@ -33,8 +39,8 @@ services:
       REALTIME_URL: http://realtime:4001
       JUDGE_MODE: docker
       JUDGE_WORK_DIR: ${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}
-      JUDGE_MAX_CONCURRENCY: ${JUDGE_MAX_CONCURRENCY:-4}
-      TRUST_PROXY: "1"
+      # JUDGE_MAX_CONCURRENCY comes from .env.prod if set; otherwise the API sizes the judge to the server's cores
+      TRUST_PROXY: ${TRUST_PROXY:-1} # 1 behind the web container; 2 with the https profile (caddy → web → api)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}:${JUDGE_WORK_DIR:-${HOME}/.codebattle-judge}
@@ -43,6 +49,7 @@ services:
     build: ./frontend/realtime
     restart: unless-stopped
     depends_on: [api]
+    env_file: .env.prod
     environment:
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_KEY: ${INTERNAL_KEY}
@@ -57,5 +64,23 @@ services:
     ports:
       - "${WEB_PORT:-8080}:80"
 
+  # https with a free, auto-renewing Let's Encrypt certificate. Only with `--profile https` and DOMAIN set.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost} # set DOMAIN in .env.prod; localhost only gets a self-signed certificate
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
 volumes:
   mongo-data:
+  caddy-data:
+  caddy-config:

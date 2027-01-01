@@ -12,9 +12,14 @@ Protected routes need the header `Authorization: Bearer <token>`.
 ### Auth
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/auth/register` | `{ username, email, password }` | `201 { token, user }` |
+| POST | `/auth/register` | `{ username, email, password }` | `201 { token, user }`. `403` when sign-up is Google-only: with `GOOGLE_CLIENT_ID` set, new accounts sign up with Google (a verified email) unless `EMAIL_SIGNUP=on`; `EMAIL_SIGNUP=off` closes the form either way |
 | POST | `/auth/login` | `{ email, password }` | `200 { token, user }` |
-| GET  | `/auth/me` 🔒 | — | `200 { user }` |
+| GET  | `/auth/me` 🔒 | — | `200 { user: User & { google: boolean, hasPassword: boolean } }` (how you sign in; only ever sent to you, like your email) |
+| PATCH | `/auth/me` 🔒 | `{ username?, newPassword?, currentPassword? }` (at least one of username / newPassword; username 3-20 letters, numbers or _; password 6+ characters) | `200 { token, user }`: a fresh token, since the token carries the username. A first password (a Google account with none) needs nothing else; changing an existing one needs `currentPassword` (`400` if wrong). `409` if taken (any capitals); changing only the capitals of your own name is allowed. Public profiles (`/users/:username`) never include the email |
+| GET | `/auth/providers` | — | `200 { google: { clientId } \| null, emailSignup }`: which sign-in options are set up (`GOOGLE_CLIENT_ID`), and whether the email sign-up form is open |
+| POST | `/auth/google` | `{ credential, username?, password? }` (Google ID token from the sign-in button; `password` optional, only used when creating the account, so they can also log in with email + password) | `200 { token, user, created: false }` or `201 { ..., created: true }`. Someone new (no account with that Google ID or email) first gets `200 { needsUsername: true, suggestedUsername, email, name }` and no account is made; the client sends the same credential again with the chosen `username` (`409` if taken). The server checks the token with Google's public keys (audience = `GOOGLE_CLIENT_ID`, verified email required). Logs in the account with that Google ID, else links Google to the account with the same email, else creates an account with no password once a username is chosen. `401` bad token, `409` email linked to a different Google account, `503` not set up or Google unreachable |
+| POST | `/auth/forgot-password` | `{ email }` | `200 { message }`, the same whether or not the email has an account. Emails a 6-digit code valid for 10 minutes (only an HMAC of it is stored). `429` if a code was sent under a minute ago. `503` if the email couldn't be sent. Limit: `RESET_EMAIL_LIMIT` (30) per email per 15 minutes, shared with `/auth/reset-password` `503` with `details: [{ code: 'mail_limit', google }]` once the day's emails (`MAIL_DAILY_LIMIT`, 450, UTC day) are used up or the mail provider refuses with its daily limit, checked before the lookup so it reveals nothing; the message points to Continue with Google when it's set up. Email problems (limit reached, provider refused, sending failed) are emailed to `ALERT_EMAIL`, at most once per kind per day |
+| POST | `/auth/reset-password` | `{ email, code: 6 digits, password: 6–128 }` | `200 { token, user }` (logged in). `400` for a wrong or expired code; a code works once and stops after 5 wrong tries |
 
 `user` = `{ id, username, email, rating, wins, losses, draws, createdAt }`
 Rules: username 3–20 chars `[a-zA-Z0-9_]`; password ≥ 6 chars. Token lifetime is 7 days.
@@ -44,8 +49,13 @@ Hidden test cases are **never** sent to the client.
 |---|---|---|---|
 | GET  | `/judge/languages` | — | `200 { languages: [{ id, name, monaco }] }` |
 | POST | `/judge/run` 🔒 | `{ language, code, input }` | `200 RunResult` (runs custom stdin, no verdict) |
-| POST | `/submissions` 🔒 | `{ problemSlug, language, code, roomId? }` | `201 { submission: Submission }` (judged against ALL tests) |
+| POST | `/submissions` 🔒 | `{ problemSlug, language, code, roomId? }` | `201 { submission: Submission }` (judged against ALL tests). **Contest** submissions: `202 { submission: { ...Submission, state: "queued", position } }`, judged in the background; `429` if you already have `SUBMIT_MAX_PENDING` (2) waiting in that contest |
 | GET  | `/submissions/mine` 🔒 | — | `200 { submissions: Submission[] }` (last 50) |
+| GET  | `/submissions/:id` 🔒 | — | `200 { submission: { ...Submission, position } }` (your own only, else 404). Poll while `state` is `queued` or `running`; `position` is your place in line (1 = next), `null` once running |
+
+**Submission queue (contests).** A contest submission is saved straight away with `state: "queued"` and its `createdAt` (the time Submit was pressed). Background workers judge queued submissions oldest first (`queued → running → done`; `error` after repeated server failures, never scored). The submit time is what counts, so a submission made before the end is scored even if it's judged after. Queued and running submissions have no `verdict` or `score` and don't count on the leaderboard yet. A restart puts `running` submissions back in line. `Submission.state` is `"done"` for everything judged straight away (practice, battles, assessments) and for older submissions.
+
+**Login limits.** `/auth/login` and `/auth/register` allow `AUTH_IP_LIMIT` (2000) requests per network address per 15 min, since a whole college can share one address; addresses in `RATE_LIMIT_ALLOW_IPS` are never limited. Wrong passwords are limited per account: after `LOGIN_FAIL_LIMIT` (10) in 15 min, that account's logins get `429` (successful logins don't count).
 
 `/judge/run`, `/judge/run-samples` and `/submissions` return `409` ("Dry Run in progress…") while the user has a contest Dry Run timer running.
 `/judge/run` and `/submissions` are limited to 20 per user per minute (`429`). When the judge queue is full they return `503` ("Judge is busy").
@@ -155,40 +165,45 @@ ProblemSummary (updated) = { id, slug, title, difficulty, tags, official: boolea
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
 | GET | `/contests?status=running\|upcoming\|ended\|mine` | token optional | `200 { contests: ContestSummary[] }` (public only, except `mine`) |
-| POST | `/contests` 🔒 | `{ title, description?, startsAt (ISO), durationMinutes (10–20160), visibility: "public"\|"private", problems: { slug, points (1–1000) }[] (1–10), proctored?, maxWarnings?, dryRun?: DryRunSettings, dryRunInputs?: { slug, input (≤ 80 chars), output? (≤ 40) }[] (≤ 60) }` | `201 { contest: ContestSummary & { joinCode } }`. `400` with a clear message if Dry Run is on and a problem has too few inputs |
+| POST | `/contests` 🔒 | `{ title, description?, startsAt (ISO), durationMinutes (10–20160), visibility: "public"\|"private", problems: { slug, points (1–1000) }[] (1–10), proctored?, maxWarnings?, maxAwaySec? (0 = off, or 5–600), dryRun?: DryRunSettings, dryRunInputs?: { slug, input (≤ 80 chars), output? (≤ 40) }[] (≤ 60), moderators?: string[] (usernames, ≤ 10) }` | `201 { contest: ContestSummary & { joinCode } }`. `400` with a clear message if Dry Run is on and a problem has too few inputs |
 | GET | `/contests/:slug` | token optional | `200 { contest: ContestSummary & { description, problems: ContestProblem[] \| null, totalPoints, joinCode? (owner), dryRun: DryRunSettings, dryRunInputs? (owner only), serverNow } }` |
-| PATCH | `/contests/:slug` 🔒 owner | any create field | upcoming: anything · running: title/description/extend only (`409` otherwise, incl. any Dry Run field) · ended: `409` |
+| PATCH | `/contests/:slug` 🔒 owner or moderator | any create field | upcoming: anything · running: title/description/extend only (`409` otherwise, incl. any Dry Run field) · ended: `409`. `moderators` (the full new list of usernames) can only be sent by the owner (`403` for moderators) at any time before the end A change to the start or end time sends `contest:update`, so open contest pages show the new end time |
+
+**Moderators.** The owner adds up to 10 moderators by username (`400` for an unknown user, the owner, or someone who joined as a participant). The owner and moderators are the *host team* (`canManage`): they can edit the contest (keeping the owner's unlisted challenges in it), see its problems before the start, get the host view of the leaderboard (warnings, removals, events), let removed participants back in, see the join code and the host's Dry Run inputs, and download the results. Moderators can't join or take part, delete the contest, or change moderators. The contest shows up in their `?status=mine` list.
 | DELETE | `/contests/:slug` 🔒 owner | — | `204` (only before it starts, if it has participants) |
 | POST | `/contests/:slug/join` 🔒 | `{ code? }` | `200 { joined: true }`. Private needs the code (case-insensitive). The owner can't join. Not after the end |
-| GET | `/contests/:slug/leaderboard` | token optional | `200 { status, problems: { slug, points }[], rows: { rank, user, score, solved, timeMs, problems?: { [slug]: { score, attempts, solved, dryRun?: { state: "partial"\|"full", pct } } } }[] }` |
+| GET | `/contests/:slug/leaderboard` | token optional | `200 { status, judging, problems: { slug, points }[], rows: { rank, user, score, solved, timeMs, problems?: { [slug]: { score, attempts, solved, dryRun?: { state: "partial"\|"full", pct } } } }[] }` | `judging` = contest submissions still waiting to be judged; after the end, results are final when it's 0. Worked out at most every `LEADERBOARD_CACHE_MS` (3 s) per contest.
 | GET | `/contests/:slug/problems/:problemSlug` | token optional | `200 { problem: Problem, points, my: { score, attempts, solved, dryRun? } \| null, dryRun: DryRunSettings }` |
 | GET | `/contests/dry-run/counts?slugs=a,b` 🔒 | — | `200 { counts: { [slug]: { smallHidden, needsOutput } }, limits: { input: 80, output: 40 } }` (contest editor) |
 | GET | `/contests/:slug/problems/:problemSlug/dry-run` 🔒 | — | `200 { settings: DryRunSettings, unlocked, attempt: DryRunAttempt \| null, serverNow }` (`400` if the contest has no Dry Run) |
 | POST | `/contests/:slug/problems/:problemSlug/dry-run/start` 🔒 participant | — | `201 { attempt, serverNow }` (or `200` with the same attempt if already started). Needs an AC submission; not the host; running contest only |
 | POST | `/contests/:slug/problems/:problemSlug/dry-run/answer` 🔒 participant | `{ slot: 0\|1, answer }` | `200 { correct, retry, attempt, serverNow }`. `409` after the deadline, or if that input is already answered (double clicks never score twice) |
 | POST | `/contests/:slug/problems/:problemSlug/dry-run/skip` 🔒 participant | — | `200 { attempt, serverNow }` (keeps what was earned) |
-| POST | `/contests/:slug/violations` 🔒 participant | `{ type: "fullscreen_exit"\|"tab_hidden"\|"window_blur"\|"left_page"\|"page_unload"\|"copy_paste" }` | `200 { warnings, maxWarnings, disqualified, counted, ignored? }` (proctored contests only, else 400) |
+| POST | `/contests/:slug/violations` 🔒 participant | `{ type: "fullscreen_exit"\|"tab_hidden"\|"window_blur"\|"left_page"\|"page_unload"\|"copy_paste"\|"back" }` | `200 { warnings, maxWarnings, disqualified, removedFor, counted, ignored?, awayMs? }` (proctored contests only, else 400). `back` = looking at the tab again |
+| POST | `/contests/:slug/participants/:userId/reinstate` 🔒 host | `{ warnings }` (0 to maxWarnings − 1) | `200 { reinstated, warnings, maxWarnings }`: lets a removed participant back in (clears the removal, sets warnings, `me.reinstatedAt`). `409` if not removed, `400` after the end |
+| POST | `/contests/:slug/finish` 🔒 participant | — | `200 { finishedAt, score }`: "Submit and leave". The score is final; later submissions and Dry Runs return 403. Repeating it is harmless |
 
 ```ts
 ContestSummary = { slug, title, owner: { id, username }, startsAt, endsAt, status: "upcoming"|"running"|"ended", visibility,
-                   proctored: boolean, maxWarnings: number, problemCount, participantCount, joined, isOwner }
+                   proctored: boolean, maxWarnings: number, maxAwaySec: number, problemCount, participantCount, joined, isOwner, isModerator, canManage, moderators?: { id, username }[] (host team only) }
 // GET /contests/:slug also returns me: { warnings, disqualified } | null for participants
 // leaderboard rows add: disqualified (rank null, sorted last), and for the host only: warnings, events[]
 ContestProblem = { index, slug, title, difficulty, points, my: { score, attempts, solved, dryRun?: { state, pct } } | null }
-DryRunSettings = { enabled: boolean (default false), codeShare: 50–90 (default 70), timerSec: 30–600 (default 90),
-                   wrongRule: "one_attempt" | "retry" }   // locked once the contest starts
+DryRunSettings = { enabled: boolean (default false), codeShare: 50–90 (default 80), timerSec: 0 (no timer) or 30–600 (default 90),
+                   wrongRule: "one_attempt" | "retry" | "unlimited" }   // locked once the contest starts
 DryRunAttempt = { status: "running"|"finished", finishReason: "answered"|"skipped"|"expired"|null, startedAt, deadline, earnedPct, totalPct,
-                  wrongRule, slots: { input, state: "pending"|"correct"|"wrong"|"retry"|"retry_correct"|"retry_wrong", answer, retryInput, retryAnswer }[2] }
+                  wrongRule, noTimer, slots: { input, state: "pending"|"correct"|"wrong"|"retry"|"retry_correct"|"retry_wrong", answer, wrongTries, retryInput, retryAnswer }[2] }
 // expected outputs are never sent during the contest (after it ends: slots[].expected)
 ```
 **Dry Run (contests only):** with `dryRun.enabled`, a submission scores `points × codeShare/100 × passed/total`. After an AC, the participant may start the
 Dry Run once per problem (unique index): the server picks 2 inputs (the host's first, then small hidden tests: input ≤ 80 chars, output ≤ 40, never a public
-sample) and sets `deadline = min(now + timerSec, endsAt)`. Each correct answer (compared like the judge: line endings and trailing spaces ignored) adds
-`(100 − codeShare) / 2` % of the points; with `retry`, a wrong answer reveals a new input worth half of that. Expected outputs are worked out on the server
+sample) and sets `deadline = min(now + timerSec, endsAt)`, or `endsAt` with no timer (`timerSec: 0`; Run and Submit stay locked until it is answered or skipped). Each correct answer (compared like the judge: line endings and trailing spaces ignored) adds
+`(100 − codeShare) / 2` % of the points; with `retry`, a wrong answer reveals a new input worth half of that; with `unlimited`, a wrong answer keeps the same input open (`wrongTries` +1, answer reply has `tryAgain: true`) and a later correct answer still earns the full share. Expected outputs are worked out on the server
 (official problems: the seed `solve()` in a worker with a 5 s limit; challenges: the reference solution in the judge; otherwise the host types them).
 Each problem needs 2 inputs (4 with `retry`). Leaderboard and `my` include the Dry Run points; a correct answer counts as a score improvement for tie-breaks.
 **Proctoring (Day 6):** `proctored` (default **true** for new contests) and `maxWarnings` (1–10, default 3) are set on create and editable until the start.
-While running, a participant's browser reports violations. `copy_paste` is logged but **not counted**. Counted events within 2 s of the previous one are merged.
+While running, a participant's browser reports violations. `copy_paste` is logged but **not counted**. Counted events within 1 s of the previous one are merged (the browser already merges events from one time away).
+**Away limit:** with `maxAwaySec > 0`, leaving the tab (`tab_hidden`, `window_blur`, `left_page`, `page_unload`) starts an away clock on the server; `back` stops it, and away longer than the limit removes the participant (`removedFor: "away"`). A server sweep every 5 s also removes anyone who never comes back (3 s grace). The browser sends one warning per time away. `me` and host leaderboard rows carry `removedFor` (`"warnings"`|`"away"`); every row has `finished` (submitted and left).
 At `maxWarnings` the participant is **disqualified**: `POST /submissions` and `/join` return 403, and they're ranked last as DQ. Counting uses atomic updates (safe when reports arrive together).
 
 **Who sees problems:** the owner always, participants once it starts, and everyone once it ends.
@@ -198,6 +213,8 @@ At `maxWarnings` the participant is **disqualified**: `POST /submissions` and `/
 
 ### Health
 `GET /health` → `{ ok, db: "up"|"down", judge: { mode, ready, languages: { python: "ready", … }, problems: string[], queue: { active, waiting, completed, rejected } } }`
+
+The judge runs `JUDGE_MAX_CONCURRENCY` programs at once (default: the server's cores − 2, 2–32). Interactive work (Run, Run samples, battles) goes ahead of queued contest submissions; `queue` in `/health` shows `active`, `waiting` (interactive), `background` (contest submissions) and `concurrency`. Only interactive work gets `503` judge busy, after `JUDGE_MAX_QUEUE` (default 12 × concurrency, at least 50) are waiting.
 
 ```ts
 language = "python" | "javascript" | "cpp" | "java"   // java: the class must be named Main
