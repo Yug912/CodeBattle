@@ -2,7 +2,7 @@
 
 Real-time 1v1 competitive coding. Two players get the same problem, write code in the browser, and the first to pass every hidden test case wins.
 
-**Features:** register/login, **Continue with Google** (new users choose a username and can add a password; with Google set up, sign-up is Google-only so every email is real), forgot password with an emailed 6-digit code, change your username or set a password from your profile · practice mode · Monaco editor (Python, JavaScript, C++, Java) · sandboxed Docker judge ·
+**Features:** register/login, **Continue with Google** (new users choose a username and can add a password; with Google set up, sign-up is Google-only so every email is real), forgot password with an emailed 6-digit code, change your username or set a password from your profile · practice mode · Monaco editor (Python, JavaScript, C++17/20/23, Java) · sandboxed Docker judge ·
 **fair quick match** (paired by rating: ±100, widening by 50 every 5 s) + **CPU opponent** after 30 s with nobody around (clearly labelled BOT, unranked) + private rooms + chat · live battle with timer and opponent progress · reconnect + forfeit rules ·
 Elo ratings · leaderboard · profiles with rating chart · confetti + sounds · mobile layout ·
 **HackerRank-style challenges & contests**: anyone can write problems (with a reference-solution checker, **ZIP test-case import/export** and **automatic test generation** from a generator program + your accepted solution) and host timed contests with
@@ -86,12 +86,12 @@ cd ../client && cp .env.example .env && npm install && npm run dev   # http://lo
 
 | Suite | Command | Count |
 |---|---|---|
-| API + judge + challenges + contests + proctoring + assessments + import + weekly + Dry Run + remix checks + remix sessions + Contest Assistant | `cd backend && npm test` | 225 |
+| API + judge + challenges + contests + proctoring + assessments + import + weekly + Dry Run + remix checks + remix sessions + Contest Assistant | `cd backend && npm test` | 234 |
 | Every official problem is solvable | `cd backend && npm run verify:problems` | 257 problems |
 | Judge in the Docker sandbox | `cd backend && npm run test:docker` | 18 |
 | Judge smoke, all 4 languages | `cd backend && JUDGE_MODE=docker npm run judge:smoke` | 21 checks |
 | Realtime | `cd frontend/realtime && npm test` | 48 |
-| Client | `cd frontend/client && npm test` | 116 |
+| Client | `cd frontend/client && npm test` | 125 |
 | Full-stack two-player script | `cd frontend/realtime && npm run test:e2e` (API + realtime running) | 31 checks |
 
 The API tests need a MongoDB at `127.0.0.1:27017` (or set `TEST_MONGO_URI`). They use their own `codebattle_test` database and drop it afterwards.
