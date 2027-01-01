@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { eloDeltas, expectedScore } from '../src/services/elo.js';
 import { normalizeOutput, outputsMatch } from '../src/judge/compare.js';
 import { JobQueue, JudgeBusyError } from '../src/judge/queue.js';
@@ -45,6 +45,22 @@ describe('job queue', () => {
     release('first');
     await expect(first).resolves.toBe('first');
     await expect(second).resolves.toBe('second');
+  });
+});
+
+describe('job queue priority', () => {
+  it('runs interactive jobs before background ones, and never refuses background jobs', async () => {
+    const q = new JobQueue({ concurrency: 1, maxPending: 1 });
+    const order = [];
+    let release;
+    const first = q.run(() => new Promise((r) => (release = r)));
+    const bg = [1, 2, 3].map((i) => q.run(async () => order.push(`bg${i}`), { background: true }));
+    const run = q.run(async () => order.push('run'));
+    expect(q.stats()).toMatchObject({ active: 1, waiting: 1, background: 3 });
+    await vi.waitFor(() => expect(release).toBeTypeOf('function')); // the first job has started
+    release();
+    await Promise.all([first, run, ...bg]);
+    expect(order).toEqual(['run', 'bg1', 'bg2', 'bg3']);
   });
 });
 

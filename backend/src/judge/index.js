@@ -100,7 +100,7 @@ export function runCode({ language, code, input = '', timeLimitMs = DEFAULT_RUN_
  * stopOnFail false: run every test so `passed` counts all passing tests (contest partial scoring, Day 6).
  * The verdict is always the first failure's verdict, or AC.
  */
-export function judge({ language, code, tests, timeLimitMs = 2000, memoryLimitMb = 256, stopOnFail = true }) {
+export function judge({ language, code, tests, timeLimitMs = 2000, memoryLimitMb = 256, stopOnFail = true, background = false }) {
   const lang = getLang(language);
   const runner = getRunner();
   const total = tests.length;
@@ -147,7 +147,7 @@ export function judge({ language, code, tests, timeLimitMs = 2000, memoryLimitMb
     } finally {
       await prep.cleanup();
     }
-  });
+  }, { background });
 }
 
 /**

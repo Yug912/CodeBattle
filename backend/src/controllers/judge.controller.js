@@ -2,13 +2,16 @@ import { z } from 'zod';
 import { Problem } from '../models/Problem.js';
 import { Submission } from '../models/Submission.js';
 import { runCode, runBatch, judge, JudgeError, JudgeBusyError } from '../judge/index.js';
+import { pump, pendingFor, queuePosition, PENDING } from '../services/submissionQueue.js';
 import { outputsMatch } from '../judge/compare.js';
 import { getRoom, notifySubmission, notifyContestUpdate } from '../services/realtime.js';
 import { canViewProblem } from '../services/access.js';
 import { Contest } from '../models/Contest.js';
 import { assertCanSubmit } from './assessment.controller.js';
+import { removedMessage } from './contest.controller.js';
 import { LANGUAGE_IDS, listLanguages } from '../judge/languages.js';
 import { badRequest, forbidden, notFound, HttpError } from '../utils/HttpError.js';
+import { env } from '../config/env.js';
 
 const language = z.enum(LANGUAGE_IDS);
 const code = z.string().min(1, 'Code is empty').max(64 * 1024, 'Code exceeds 64 KB');
@@ -105,7 +108,8 @@ export async function submit(req, res) {
     if (status === 'upcoming') throw badRequest('The contest has not started yet');
     if (status === 'ended') throw badRequest('The contest has ended. You can still practise this problem without a contest.');
     if (!contest.hasJoined(req.user.id)) throw forbidden('Join the contest to submit');
-    if (contest.isDisqualified(req.user.id)) throw forbidden('You were removed from this contest after too many proctoring warnings');
+    if (contest.isDisqualified(req.user.id)) throw forbidden(removedMessage(contest, req.user.id));
+    if (contest.participant(req.user.id)?.finishedAt) throw forbidden('You finished this contest. Your score is final.');
     // Dry Run contests: code earns codeShare % of the points; the rest comes from the Dry Run
     if (contest.dryRun?.enabled) contestProblem = { points: (contestProblem.points * contest.dryRun.codeShare) / 100 };
   }
@@ -121,6 +125,31 @@ export async function submit(req, res) {
   const problem = await Problem.findOne({ slug: problemSlug }).select('+hiddenTests');
   if (!problem) throw notFound('Problem not found');
   if (!contestProblem && !roomId && !(await canViewProblem(problem, req.user.id))) throw notFound('Problem not found');
+
+  // Contests: accept now, judge in the background (services/submissionQueue.js). The time it was
+  // submitted counts, so a big rush at the end never drops a submission.
+  if (contestSlug && env.submitQueue) {
+    if ((await pendingFor(req.user.id, contestSlug)) >= env.submitMaxPending) {
+      throw new HttpError(429, `You already have ${env.submitMaxPending} submissions waiting to be judged. Wait for one to finish.`);
+    }
+    const queued = await Submission.create({
+      user: req.user.id,
+      problemSlug,
+      language,
+      code,
+      contestSlug,
+      state: 'queued',
+      maxScore: contestProblem.points,
+    });
+    // two quick clicks can both pass the check above: keep only the ones within the limit
+    const mine = await Submission.find({ user: req.user.id, contestSlug, state: { $in: PENDING } }).sort({ createdAt: 1 }).select('_id');
+    if (mine.findIndex((m) => m._id.equals(queued._id)) >= env.submitMaxPending) {
+      await Submission.deleteOne({ _id: queued._id, state: 'queued' });
+      throw new HttpError(429, `You already have ${env.submitMaxPending} submissions waiting to be judged. Wait for one to finish.`);
+    }
+    pump().catch(() => {});
+    return res.status(202).json({ submission: { ...queued.toPublic(), position: await queuePosition(queued) } });
+  }
 
   // Samples first, so early failures show useful feedback, then the hidden tests.
   const tests = [
@@ -164,6 +193,14 @@ export async function submit(req, res) {
   }
 
   res.status(201).json({ submission: submission.toPublic() });
+}
+
+/** One of your submissions, with its place in line while it's queued (the client polls this) */
+export async function getSubmission(req, res) {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) throw notFound('Submission not found');
+  const sub = await Submission.findOne({ _id: req.params.id, user: req.user.id });
+  if (!sub) throw notFound('Submission not found');
+  res.json({ submission: { ...sub.toPublic(), position: await queuePosition(sub) } });
 }
 
 export async function mySubmissions(req, res) {

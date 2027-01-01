@@ -6,7 +6,15 @@ const submissionSchema = new mongoose.Schema(
     problemSlug: { type: String, required: true, index: true },
     language: { type: String, required: true },
     code: { type: String, required: true },
-    verdict: { type: String, enum: ['AC', 'WA', 'TLE', 'RE', 'CE', 'MLE'], required: true },
+    // Contest submissions are accepted first and judged in the background (services/submissionQueue.js):
+    // queued → running → done. Older submissions have no state and count as done.
+    state: { type: String, enum: ['queued', 'running', 'done', 'error'], default: 'done' },
+    verdict: { type: String, enum: ['AC', 'WA', 'TLE', 'RE', 'CE', 'MLE'], required: function () { return !this.state || this.state === 'done'; } },
+    maxScore: Number, // points available when it was submitted, so the worker scores it the same way
+    judgeTries: { type: Number, default: 0 },
+    retryAt: Date,
+    judgedAt: Date,
+    systemError: String,
     passed: Number,
     total: Number,
     timeMs: Number,
@@ -20,13 +28,15 @@ const submissionSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+submissionSchema.index({ state: 1, createdAt: 1 });
 
 submissionSchema.methods.toPublic = function () {
   return {
     id: this._id.toString(),
     problemSlug: this.problemSlug,
     language: this.language,
-    verdict: this.verdict,
+    state: this.state ?? 'done',
+    verdict: this.verdict ?? undefined,
     passed: this.passed,
     total: this.total,
     timeMs: this.timeMs,
