@@ -14,6 +14,8 @@ export async function canViewProblem(problem, userId) {
   const or = [{ endsAt: { $lte: now } }];
   if (userId) or.push({ owner: userId }, { 'participants.user': userId });
   if (await Contest.exists({ 'problems.slug': problem.slug, startsAt: { $lte: now }, $or: or })) return true;
+  // the host team can review a contest's problems before it starts
+  if (userId && (await Contest.exists({ 'problems.slug': problem.slug, $or: [{ owner: userId }, { moderators: userId }] }))) return true;
   // recruiter assessments: the recruiter, and candidates who have started
   return (
     !!userId &&

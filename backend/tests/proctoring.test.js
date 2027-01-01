@@ -61,7 +61,7 @@ describe('proctored contests', () => {
   it('counts warnings and tells the client how many remain', async () => {
     expect((await report(ann, 'fullscreen_exit')).body).toMatchObject({ warnings: 1, maxWarnings: 3, counted: true });
     const me = (await api().get(`/api/contests/${slug}`).set(ann.auth)).body.contest.me;
-    expect(me).toEqual({ warnings: 1, disqualified: false });
+    expect(me).toEqual({ warnings: 1, disqualified: false, removedFor: null, finishedAt: null, reinstatedAt: null });
   });
 
   it('merges events that arrive together (Esc fires several at once)', async () => {

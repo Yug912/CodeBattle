@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
  * copied in when it starts, so later edits to the contest or problem never change it.
  *
  * Each of the 2 slots: pending → correct | wrong, or (wrong answer rule "retry") pending → retry → correct | wrong.
+ * With the "unlimited" rule a wrong answer keeps the slot pending on the same input (wrongTries counts them).
  */
 const slotSchema = new mongoose.Schema(
   {
@@ -16,6 +17,7 @@ const slotSchema = new mongoose.Schema(
     answer: String,
     retryAnswer: String,
     answeredAt: Date,
+    wrongTries: { type: Number, default: 0 },
   },
   { _id: false },
 );
@@ -27,7 +29,8 @@ const dryRunAttemptSchema = new mongoose.Schema(
     problemSlug: { type: String, required: true },
     // settings copied from the contest when it started
     codeShare: { type: Number, required: true },
-    wrongRule: { type: String, enum: ['one_attempt', 'retry'], required: true },
+    wrongRule: { type: String, enum: ['one_attempt', 'retry', 'unlimited'], required: true },
+    noTimer: { type: Boolean, default: false }, // the deadline is the contest's end
     startedAt: { type: Date, required: true },
     deadline: { type: Date, required: true },
     slots: { type: [slotSchema], required: true },

@@ -13,7 +13,7 @@ import { outputsMatch } from '../judge/compare.js';
 
 export const SMALL_INPUT = 80;
 export const SMALL_OUTPUT = 40;
-export const DRY_RUN_DEFAULTS = { enabled: false, codeShare: 70, timerSec: 90, wrongRule: 'one_attempt' };
+export const DRY_RUN_DEFAULTS = { enabled: false, codeShare: 80, timerSec: 90, wrongRule: 'one_attempt' };
 const SOLVE_TIMEOUT_MS = 5000;
 
 export class DryRunError extends Error {}
@@ -147,10 +147,12 @@ export function attemptView(a, { revealExpected = false, now = Date.now() } = {}
     earnedPct: a.earnedPct,
     totalPct: a.codeShare + a.earnedPct,
     wrongRule: a.wrongRule,
+    noTimer: !!a.noTimer,
     slots: a.slots.map((s) => ({
       input: s.input,
       state: s.state,
       answer: s.answer ?? null,
+      wrongTries: s.wrongTries ?? 0,
       // the retry input is shown only once it is in play
       retryInput: s.state.startsWith('retry') ? s.retryInput : null,
       retryAnswer: s.retryAnswer ?? null,

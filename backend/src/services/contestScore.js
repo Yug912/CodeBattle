@@ -10,6 +10,7 @@
  * Dry Run answer adds its share of the points. A correct answer is a score improvement for tie-breaks.
  */
 import { Submission } from '../models/Submission.js';
+import { env } from '../config/env.js';
 import { DryRunAttempt } from '../models/DryRunAttempt.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -37,10 +38,33 @@ function applyDryRun(cell, attempt, points, startMs, contestShare) {
   };
 }
 
-export async function computeLeaderboard(contest) {
+// Leaderboard cache: with 1,000 people reloading after every submission, work it out once per contest
+// every few seconds (LEADERBOARD_CACHE_MS) and give everyone the same result.
+const boardCache = new Map(); // slug -> { at, promise }
+export function clearLeaderboardCache(slug) {
+  if (slug) boardCache.delete(slug);
+  else boardCache.clear();
+}
+
+export function computeLeaderboard(contest) {
+  const ttl = env.leaderboardCacheMs;
+  if (!ttl) return buildLeaderboard(contest);
+  const hit = boardCache.get(contest.slug);
+  if (hit && Date.now() - hit.at < ttl) return hit.promise;
+  const promise = buildLeaderboard(contest);
+  boardCache.set(contest.slug, { at: Date.now(), promise });
+  promise.catch(() => boardCache.delete(contest.slug));
+  return promise;
+}
+
+// submissions still in the judge queue have no score yet (older ones have no state: judged)
+const JUDGED = { state: { $nin: ['queued', 'running', 'error'] } };
+
+async function buildLeaderboard(contest) {
   const subs = await Submission.find({
     contestSlug: contest.slug,
     createdAt: { $gte: contest.startsAt, $lte: contest.endsAt },
+    ...JUDGED,
   })
     .select('user problemSlug score verdict createdAt')
     .sort({ createdAt: 1 })
@@ -107,6 +131,7 @@ export async function myScores(contest, userId) {
     contestSlug: contest.slug,
     user: userId,
     createdAt: { $gte: contest.startsAt, $lte: contest.endsAt },
+    ...JUDGED,
   })
     .select('problemSlug score verdict')
     .lean();

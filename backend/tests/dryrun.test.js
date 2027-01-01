@@ -40,7 +40,7 @@ const challenge = (over = {}) => ({
 const later = (m) => new Date(Date.now() + m * 60_000).toISOString();
 const answerFor = (input) => String(Number(input.trim()) * 2);
 
-async function setup({ wrongRule = 'one_attempt', hostInputs = [], enabled = true } = {}) {
+async function setup({ wrongRule = 'one_attempt', hostInputs = [], enabled = true, timerSec = 90, codeShare = 70 } = {}) {
   const host = await makeUser('host');
   const alice = await makeUser('alice');
   const ch = await api().post('/api/challenges').set(host.auth).send(challenge());
@@ -54,7 +54,7 @@ async function setup({ wrongRule = 'one_attempt', hostInputs = [], enabled = tru
       durationMinutes: 60,
       problems: [{ slug, points: 100 }],
       proctored: false,
-      dryRun: { enabled, wrongRule, codeShare: 70, timerSec: 90 },
+      dryRun: { enabled, wrongRule, codeShare, timerSec },
       dryRunInputs: hostInputs.map((input) => ({ slug, input })),
     });
   expect(res.status).toBe(201);
@@ -135,7 +135,7 @@ describe('Dry Run: participant flow', () => {
   it("doesn't leak the host's inputs or any expected output before the start", async () => {
     const c = await api().get(`/api/contests/${t.contestSlug}`).set(t.alice.auth);
     expect(c.body.contest.dryRunInputs).toBeUndefined();
-    expect(JSON.stringify(c.body)).not.toContain('11');
+    expect(JSON.stringify(c.body)).not.toMatch(/"11(\\n)?"/);
     const owner = await api().get(`/api/contests/${t.contestSlug}`).set(t.host.auth);
     expect(owner.body.contest.dryRunInputs[0].input.trim()).toBe('11');
   });
@@ -242,6 +242,52 @@ describe('Dry Run: other outcomes', () => {
     await Contest.updateOne({ slug: t.contestSlug }, { endsAt: end });
     const a = (await api().post(`${t.base}/start`).set(t.alice.auth)).body.attempt;
     expect(new Date(a.deadline).getTime()).toBe(end.getTime());
+  });
+
+  it('unlimited attempts: a wrong answer keeps the same input, a later correct one gets the full share', async () => {
+    const t = await setup({ wrongRule: 'unlimited' });
+    await t.submit(t.alice);
+    const a = (await api().post(`${t.base}/start`).set(t.alice.auth)).body.attempt;
+    const send = (slot, answer) => api().post(`${t.base}/answer`).set(t.alice.auth).send({ slot, answer });
+    for (let i = 0; i < 3; i++) {
+      const w = await send(0, '999999');
+      expect(w.body).toMatchObject({ correct: false, tryAgain: true });
+      expect(w.body.attempt.slots[0]).toMatchObject({ state: 'pending', input: a.slots[0].input, wrongTries: i + 1 });
+      expect(w.body.attempt.status).toBe('running');
+    }
+    expect((await t.board()).score).toBe(70);
+    const ok = await send(0, answerFor(a.slots[0].input));
+    expect(ok.body.correct).toBe(true);
+    expect((await send(0, answerFor(a.slots[0].input))).status).toBe(409); // answered once only
+    await send(1, answerFor(a.slots[1].input));
+    const row = await t.board();
+    expect(row.score).toBe(100);
+    expect(row.problems[t.slug].dryRun).toEqual({ state: 'full', pct: 100 });
+  });
+
+  it('no timer: the Dry Run lasts until the contest ends, and Run stays locked until it is finished or stopped', async () => {
+    const t = await setup({ timerSec: 0 });
+    const c = await Contest.findOne({ slug: t.contestSlug });
+    expect(c.dryRun.timerSec).toBe(0);
+    await t.submit(t.alice);
+    const a = (await api().post(`${t.base}/start`).set(t.alice.auth)).body.attempt;
+    expect(a.noTimer).toBe(true);
+    expect(new Date(a.deadline).getTime()).toBe(c.endsAt.getTime());
+    expect((await api().post('/api/judge/run').set(t.alice.auth).send({ language: 'python', code: 'print(1)' })).status).toBe(409);
+    await api().post(`${t.base}/skip`).set(t.alice.auth);
+    expect((await api().post('/api/judge/run').set(t.alice.auth).send({ language: 'python', code: 'print(1)' })).status).toBe(200);
+  });
+
+  it('new contests default to an 80% code share; the timer is 30–600 seconds or none', async () => {
+    const host = await makeUser('host');
+    const ch = await api().post('/api/challenges').set(host.auth).send(challenge());
+    const base = { title: 'Defaults Cup', startsAt: later(30), durationMinutes: 60, problems: [{ slug: ch.body.challenge.slug }] };
+    const ok = await api().post('/api/contests').set(host.auth).send({ ...base, dryRun: { enabled: false } });
+    expect(ok.status).toBe(201);
+    expect((await Contest.findOne({ slug: ok.body.contest.slug })).dryRun).toMatchObject({ codeShare: 80, timerSec: 90, wrongRule: 'one_attempt' });
+    const bad = await api().post('/api/contests').set(host.auth).send({ ...base, dryRun: { enabled: false, timerSec: 10 } });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.body)).toMatch(/or no timer/);
   });
 
   it('Dry Run off: the old scores, and no Dry Run endpoints', async () => {

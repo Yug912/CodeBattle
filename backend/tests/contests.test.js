@@ -186,6 +186,24 @@ describe('challenges', () => {
           ...body,
         });
 
+    it('a running contest can be extended (open pages are told), never shortened', async () => {
+      const res = await create({});
+      const cs = res.body.contest.slug;
+      const startsAt = new Date(Date.now() - 10 * 60_000);
+      await Contest.updateOne({ slug: cs }, { startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60_000) });
+      realtime.notifyContestUpdate.mockClear();
+      const longer = await api().patch(`/api/contests/${cs}`).set(author.auth).send({ durationMinutes: 75 });
+      expect(longer.status).toBe(200);
+      expect(new Date(longer.body.contest.endsAt).getTime()).toBe(startsAt.getTime() + 75 * 60_000);
+      expect(realtime.notifyContestUpdate).toHaveBeenCalledWith(cs);
+      expect((await api().patch(`/api/contests/${cs}`).set(author.auth).send({ durationMinutes: 30 })).status).toBe(409);
+      // a title change alone doesn't send an update
+      realtime.notifyContestUpdate.mockClear();
+      expect((await api().patch(`/api/contests/${cs}`).set(author.auth).send({ title: 'Renamed' })).status).toBe(200);
+      expect(realtime.notifyContestUpdate).not.toHaveBeenCalled();
+      await Contest.deleteOne({ slug: cs });
+    });
+
     it('rejects bad contests', async () => {
       expect((await create({ startsAt: minutesFromNow(-60) })).status).toBe(400);
       expect((await create({ durationMinutes: 5 })).status).toBe(400);
