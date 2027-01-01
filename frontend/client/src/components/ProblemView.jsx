@@ -43,7 +43,7 @@ function Chip({ icon: Icon, children, href }) {
 }
 
 /** Problem statement, LeetCode-style: title, chips, statement, examples in left-ruled blocks, constraints list, topics */
-export default function ProblemView({ problem }) {
+export default function ProblemView({ problem, afterExamples }) {
   const constraints = splitConstraints(problem.constraints);
   return (
     <article className="h-full overflow-y-auto px-5 py-5">
@@ -86,6 +86,8 @@ export default function ProblemView({ problem }) {
           </div>
         </section>
       ))}
+
+      {afterExamples}
 
       {constraints.length > 0 && (
         <Section title="Constraints:">

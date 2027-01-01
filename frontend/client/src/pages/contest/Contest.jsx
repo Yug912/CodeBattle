@@ -11,7 +11,9 @@ import DifficultyBadge from '../../components/DifficultyBadge';
 import Spinner from '../../components/Spinner';
 import ContestLeaderboard from './ContestLeaderboard';
 import { useContestShell } from './ContestShell';
-import { Ban, Check, Lock, ShieldCheck } from 'lucide-react';
+import { Ban, Check, Download, Lock, ShieldCheck } from 'lucide-react';
+import { leaderboardXlsx, exportFileName } from '../../lib/leaderboardExport';
+import { downloadBlob } from '../../lib/testZip';
 import { usePageTitle } from '../../hooks/usePageTitle';
 
 /** Day 6: contest home. Overview, join, problems, live standings. */
@@ -21,6 +23,23 @@ export default function Contest() {
   const tab = params.get('tab') ?? 'problems';
   const { user } = useAuth();
   const toast = useToast();
+  const [extending, setExtending] = useState(false);
+
+  // host team: give everyone more time, e.g. after a network or server problem
+  async function extend(minutes) {
+    if (!window.confirm(`Add ${minutes} minutes to the contest for everyone?`)) return;
+    setExtending(true);
+    try {
+      const current = Math.round((new Date(contest.endsAt) - new Date(contest.startsAt)) / 60_000);
+      const { contest: c } = await api.updateContest(slug, { durationMinutes: current + minutes });
+      toast.success(`Extended by ${minutes} minutes. It now ends at ${new Date(c.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
+      refresh();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setExtending(false);
+    }
+  }
   const navigate = useNavigate();
   const { contest, board, error, refresh, skewMs } = useContestLive(slug);
   usePageTitle(contest?.title ?? 'Contest');
@@ -41,7 +60,7 @@ export default function Contest() {
   if (error && !contest) return <div className="mx-auto max-w-4xl px-4 py-10 text-rose-400">{error}</div>;
   if (!contest) return <Spinner full label="Loading contest…" />;
 
-  const canJoin = !contest.isOwner && !contest.joined && status !== 'ended';
+  const canJoin = !contest.canManage && !contest.joined && status !== 'ended';
   const inviteLink = `${window.location.origin}/contests/${contest.slug}${contest.joinCode ? `?code=${contest.joinCode}` : ''}`;
 
   async function join(e) {
@@ -129,16 +148,26 @@ export default function Contest() {
         )}
         {proctor.disqualified && (
           <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm text-rose-200">
-            <Ban size={15} className="mr-1.5 inline -mt-px" />You were removed from this contest after {contest.maxWarnings} proctoring warnings. Your past submissions stay, but you're not ranked.
+            <Ban size={15} className="mr-1.5 inline -mt-px" />
+            {contest.me?.removedFor === 'away'
+              ? `You were removed from this contest for being away from its tab for more than ${contest.maxAwaySec} seconds.`
+              : `You were removed from this contest after ${contest.maxWarnings} proctoring warnings.`}{' '}
+            Your past submissions stay, but you're not ranked.
+            {status !== 'ended' && (
+              <span className="mt-1 block" data-testid="contact-host">
+                Think this was a mistake? Contact the host,{' '}
+                <Link to={`/u/${contest.owner?.username}`} className="font-semibold underline">{contest.owner?.username}</Link>. They can let you back in.
+              </span>
+            )}
           </div>
         )}
         {contest.joined && status !== 'ended' && !proctor.disqualified && (
           <div className="rounded-lg bg-emerald-500/10 px-4 py-2 text-sm text-emerald-300"><Check size={15} className="mr-1 inline -mt-px" />You're in. {status === 'upcoming' ? 'Problems unlock when the countdown hits zero.' : 'Pick a problem below.'}</div>
         )}
-        {contest.isOwner && (
+        {contest.canManage && (
           <div className="card flex flex-wrap items-center gap-3 border-amber-500/30 text-sm">
-            <span className="text-amber-300">You're hosting.</span>
-            <span className="text-zinc-400">Hosts see everything but aren't ranked.</span>
+            <span className="text-amber-300">{contest.isOwner ? "You're hosting." : `You're a moderator${contest.owner ? ` (host: ${contest.owner.username})` : ''}.`}</span>
+            <span className="text-zinc-400">The host team sees everything but isn't ranked.</span>
             <button
               type="button"
               className="btn-secondary py-1.5"
@@ -147,9 +176,19 @@ export default function Contest() {
               Copy invite link
             </button>
             {contest.joinCode && <span className="font-mono text-zinc-300">Code: {contest.joinCode}</span>}
+            {status === 'running' && (
+              <span className="flex items-center gap-1" data-testid="extend-time">
+                <span className="text-zinc-400">Extend:</span>
+                {[5, 10, 15, 30].map((m) => (
+                  <button key={m} type="button" className="btn-secondary px-2 py-1" disabled={extending} onClick={() => extend(m)}>
+                    +{m} min
+                  </button>
+                ))}
+              </span>
+            )}
             <span className="ml-auto flex gap-2">
               {status !== 'ended' && <Link to={`/contests/${slug}/edit`} className="btn-secondary py-1.5">Edit</Link>}
-              {status === 'upcoming' && <button type="button" className="btn py-1.5 text-rose-400 hover:bg-rose-500/10" onClick={remove}>Delete</button>}
+              {status === 'upcoming' && contest.isOwner && <button type="button" className="btn py-1.5 text-rose-400 hover:bg-rose-500/10" onClick={remove}>Delete</button>}
             </span>
           </div>
         )}
@@ -208,7 +247,32 @@ export default function Contest() {
               )}
             </div>
           ))}
-        {tab === 'leaderboard' && <ContestLeaderboard data={board} meId={user.id} />}
+        {tab === 'leaderboard' && contest.canManage && status === 'ended' && board?.rows.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+            {board.judging > 0 && <span className="text-xs text-amber-300">Available once the last {board.judging} submissions are judged</span>}
+            <button
+              type="button"
+              className="btn py-1.5"
+              disabled={board.judging > 0}
+              onClick={async () => {
+                try {
+                  downloadBlob(await leaderboardXlsx(contest, board), exportFileName(contest));
+                } catch {
+                  toast.error("Couldn't create the Excel file");
+                }
+              }}
+            >
+              <Download size={14} className="mr-1 inline -mt-px" />Download Excel
+            </button>
+          </div>
+        )}
+        {tab === 'leaderboard' && (
+          <ContestLeaderboard
+            data={board}
+            meId={user.id}
+            host={contest.canManage && status !== 'ended' ? { slug, maxWarnings: contest.maxWarnings ?? 3, onChanged: refresh } : null}
+          />
+        )}
         {tab === 'about' && (
           <div className="card">
             {contest.description ? (

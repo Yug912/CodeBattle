@@ -15,7 +15,7 @@ vi.mock('../src/lib/api', () => ({ api }));
 vi.mock('@monaco-editor/react', () => ({ default: () => <div data-testid="editor" /> }));
 
 const { default: DryRunPanel } = await import('../src/components/DryRunPanel');
-const { dryRunShortfall } = await import('../src/components/DryRunSettings');
+const { default: DryRunSettings, dryRunShortfall, DRY_RUN_DEFAULTS } = await import('../src/components/DryRunSettings');
 const { default: ContestLeaderboard } = await import('../src/pages/contest/ContestLeaderboard');
 const { default: Workspace } = await import('../src/components/Workspace');
 
@@ -78,6 +78,40 @@ describe('Dry Run panel', () => {
     expect(api.answerDryRun).toHaveBeenCalledWith('cup', 'double', 0, '10');
     expect(await screen.findByTestId('dry-run-done')).toHaveTextContent('Fully submitted (100%)');
     expect(onScored).toHaveBeenCalled();
+  });
+});
+
+describe('No timer and unlimited attempts', () => {
+  it('shows "No time limit" instead of a clock, and keeps an unlimited-rule input open after a wrong answer', async () => {
+    const st = { ...settings, timerSec: 0, wrongRule: 'unlimited' };
+    const end = new Date(Date.now() + 3600_000).toISOString();
+    api.dryRun.mockResolvedValue({ settings: st, unlocked: true, attempt: running({ noTimer: true, deadline: end, wrongRule: 'unlimited' }), serverNow: Date.now() });
+    api.answerDryRun.mockResolvedValue({
+      correct: false,
+      tryAgain: true,
+      attempt: running({ noTimer: true, deadline: end, wrongRule: 'unlimited', slots: [{ input: '5\n', state: 'pending', wrongTries: 1 }, { input: '7\n', state: 'pending', wrongTries: 0 }] }),
+      serverNow: Date.now(),
+    });
+    panel();
+    expect(await screen.findByTestId('dry-run-clock')).toHaveTextContent('No time limit');
+    await userEvent.type(screen.getByLabelText('Output for input 1'), '3');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Check' })[0]);
+    expect(await screen.findByText('1 wrong try so far')).toBeInTheDocument();
+    expect(screen.getByLabelText('Output for input 1')).toBeInTheDocument(); // still open for another try
+  });
+
+  it('settings: 80% by default, a "No timer" box, and an "Unlimited attempts" rule', async () => {
+    expect(DRY_RUN_DEFAULTS.codeShare).toBe(80);
+    api.dryRunCounts = vi.fn(async () => ({ counts: {}, limits: { input: 80, output: 40 } }));
+    const onChange = vi.fn();
+    const { rerender } = render(<DryRunSettings dryRun={{ ...DRY_RUN_DEFAULTS, enabled: true }} inputs={[]} problems={[]} counts={{}} onCounts={() => {}} onChange={onChange} onInputs={() => {}} />);
+    expect(screen.getByLabelText('Code share percent')).toHaveValue(80);
+    expect(screen.getByRole('option', { name: 'Unlimited attempts, same input' })).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText('No timer'));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ timerSec: 0 }));
+    rerender(<DryRunSettings dryRun={{ ...DRY_RUN_DEFAULTS, enabled: true, timerSec: 0 }} inputs={[]} problems={[]} counts={{}} onCounts={() => {}} onChange={onChange} onInputs={() => {}} />);
+    expect(screen.queryByLabelText('Timer in seconds')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('No timer')).toBeChecked();
   });
 });
 

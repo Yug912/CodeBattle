@@ -12,7 +12,7 @@ const DONE = { correct: true, retry_correct: true, wrong: false, retry_wrong: fa
  * Everything that matters lives on the server: the inputs, the deadline and the checking. A refresh shows the same attempt.
  * onRunning(bool) tells the page to lock Run and Submit while the timer runs.
  */
-export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onScored }) {
+export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onScored, onState }) {
   const toast = useToast();
   const [state, setState] = useState(null); // { settings, unlocked, attempt }
   const [skew, setSkew] = useState(0); // server clock − our clock
@@ -35,6 +35,9 @@ export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onSc
   const left = attempt?.status === 'running' ? Math.max(0, new Date(attempt.deadline).getTime() - now) : 0;
   const running = attempt?.status === 'running' && left > 0;
 
+  useEffect(() => {
+    if (state) onState?.(state); // the page shows the case cards from it
+  }, [state, onState]);
   useEffect(() => {
     onRunning?.(running);
   }, [running, onRunning]);
@@ -69,7 +72,7 @@ export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onSc
     if (!res) return;
     setAnswers((a) => ({ ...a, [slot]: '' }));
     if (res.correct) toast.success('Correct!');
-    else toast.warning(res.retry ? 'Not quite. Here is a new input, worth half.' : 'Not quite.');
+    else toast.warning(res.retry ? 'Not quite. Here is a new input, worth half.' : res.tryAgain ? 'Not quite. Try again.' : 'Not quite.');
     onScored?.();
   };
 
@@ -88,8 +91,11 @@ export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onSc
       <div className={`${box} flex flex-wrap items-center gap-3 border-amber-500/30 bg-amber-500/5`}>
         <span className="font-medium text-amber-300" data-testid="dry-run-partial">Partially submitted ({codeShare}%)</span>
         <span className="text-xs text-zinc-400">
-          You'll get 2 small inputs and {timerSec}s to write their outputs. Run and Submit are locked meanwhile.
+          {timerSec
+            ? `You'll get 2 small inputs and ${timerSec}s to write their outputs. Run and Submit are locked meanwhile.`
+            : "You'll get 2 small inputs to write the outputs of, with no time limit. Run and Submit stay locked until you finish or stop."}
           {wrongRule === 'retry' && ' A wrong answer gets one retry with a new input, for half the points.'}
+          {wrongRule === 'unlimited' && ' You can try each input as many times as you like.'}
         </span>
         <button className="btn-primary ml-auto py-1 text-xs" onClick={start} disabled={busy === 'start'}>
           {busy === 'start' ? 'Starting…' : 'Start Dry Run'}
@@ -105,7 +111,7 @@ export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onSc
           {full ? `Fully submitted (${attempt.totalPct}%)` : `Partially submitted (${attempt.totalPct}%)`}
         </span>
         <span className="ml-2 text-xs text-zinc-400">
-          {full ? 'Dry Run finished.' : attempt.finishReason === 'skipped' ? 'You stopped the Dry Run.' : 'Time ran out.'}
+          {full ? 'Dry Run finished.' : attempt.finishReason === 'skipped' ? 'You stopped the Dry Run.' : attempt.noTimer ? 'The contest ended.' : 'Time ran out.'}
           {' '}
           {attempt.slots.map((s, i) => `Input ${i + 1}: ${DONE[s.state] === true ? '✓' : DONE[s.state] === false ? '✗' : '—'}`).join(' · ')}
         </span>
@@ -118,9 +124,13 @@ export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onSc
       <div className="flex items-center gap-2">
         <span className="font-semibold">Dry Run</span>
         <span className="text-xs text-zinc-400">Write the exact output your program should print.</span>
-        <span className={`ml-auto inline-flex items-center gap-1 font-mono ${left < 15_000 ? 'text-rose-300' : 'text-amber-300'}`} data-testid="dry-run-clock">
-          <Hourglass size={13} /> {formatClock(Math.ceil(left / 1000) * 1000)}
-        </span>
+        {attempt.noTimer ? (
+          <span className="ml-auto text-xs text-zinc-400" data-testid="dry-run-clock">No time limit</span>
+        ) : (
+          <span className={`ml-auto inline-flex items-center gap-1 font-mono ${left < 15_000 ? 'text-rose-300' : 'text-amber-300'}`} data-testid="dry-run-clock">
+            <Hourglass size={13} /> {formatClock(Math.ceil(left / 1000) * 1000)}
+          </span>
+        )}
       </div>
       {attempt.slots.map((s, i) => {
         const retry = s.state === 'retry';
@@ -132,6 +142,7 @@ export default function DryRunPanel({ slug, problemSlug, solved, onRunning, onSc
               {done === true && <CheckCircle2 size={13} className="text-emerald-400" />}
               {done === false && <XCircle size={13} className="text-rose-400" />}
               {retry && <span className="text-amber-300">Not quite. New input, for half the points:</span>}
+              {done === undefined && s.wrongTries > 0 && <span className="text-amber-300">{s.wrongTries} wrong {s.wrongTries === 1 ? 'try' : 'tries'} so far</span>}
             </div>
             <pre className="max-h-24 overflow-auto rounded bg-zinc-950 px-2 py-1 font-mono text-xs">{retry ? s.retryInput : s.input}</pre>
             {done === undefined && (

@@ -81,6 +81,7 @@ export default function Contests() {
                 {c.visibility === 'private' && <span className="inline-flex items-center gap-1 text-xs text-zinc-400"><Lock size={12} /> Private</span>}
                 {c.proctored && <span className="inline-flex items-center gap-1 text-xs text-amber-300"><ShieldCheck size={13} /> Proctored</span>}
                 {c.isOwner && <span className="text-xs text-amber-300">Host</span>}
+                {c.isModerator && <span className="text-xs text-amber-300">Moderator</span>}
                 {c.joined && <span className="inline-flex items-center gap-1 text-xs text-emerald-300"><Check size={13} /> Joined</span>}
               </div>
               <h2 className="mt-2 text-lg font-semibold">{c.title}</h2>

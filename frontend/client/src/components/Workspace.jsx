@@ -35,7 +35,7 @@ const readFont = () => {
   }
 };
 
-export default function Workspace({ problem, scope = 'practice', roomId, contestSlug, assessmentToken, points, disabled, lockedReason, noClipboard, onSubmitted, loadRequest }) {
+export default function Workspace({ problem, scope = 'practice', roomId, contestSlug, assessmentToken, points, disabled, lockedReason, noClipboard, onSubmitted, loadRequest, dryRun }) {
   const editorTheme = useEditorTheme();
   const noClipboardRef = useRef(noClipboard);
   noClipboardRef.current = noClipboard;
@@ -153,24 +153,68 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
     }
   }, [problem.slug, language, code, toast, flushDraft]);
 
+  // Contest submissions are accepted at once and judged in a queue: poll until the result is in
+  const pollRef = useRef(null);
+  useEffect(() => () => clearTimeout(pollRef.current?.timer), []);
+
+  const finishSubmit = useCallback(
+    (submission) => {
+      setResult({ kind: 'submit', ...submission });
+      if (submission.verdict === 'AC') toast.success('Accepted! All tests passed.');
+      if (!roomId) play(submission.verdict === 'AC' ? 'pass' : 'fail'); // in battles the result modal plays instead
+      else if (submission.verdict !== 'AC') play('fail');
+      onSubmitted?.(submission);
+    },
+    [roomId, toast, onSubmitted],
+  );
+
+  const waitForResult = useCallback(
+    (id) => {
+      clearTimeout(pollRef.current?.timer);
+      const poll = { id, timer: null, fails: 0 };
+      pollRef.current = poll;
+      const tick = async () => {
+        if (pollRef.current !== poll) return; // a newer submission took over
+        try {
+          const { submission } = await api.getSubmission(id);
+          if (pollRef.current !== poll) return;
+          if (submission.state === 'done') return finishSubmit(submission);
+          if (submission.state === 'error') {
+            setResult({ kind: 'error', message: "This submission couldn't be judged because of a server problem. Please submit again." });
+            return;
+          }
+          setResult({ kind: 'queued', ...submission });
+          poll.fails = 0;
+        } catch {
+          poll.fails += 1; // network blip: keep trying, a little slower
+        }
+        poll.timer = setTimeout(tick, Math.min(1500 * (1 + poll.fails), 10_000));
+      };
+      poll.timer = setTimeout(tick, 1000);
+    },
+    [finishSubmit],
+  );
+
   const submit = useCallback(async () => {
     flushDraft();
     setBusy('submit');
     setTab('result');
     try {
       const { submission } = await api.submit({ problemSlug: problem.slug, language, code, roomId, contestSlug, assessmentToken });
-      setResult({ kind: 'submit', ...submission });
-      if (submission.verdict === 'AC') toast.success('Accepted! All tests passed.');
-      if (!roomId) play(submission.verdict === 'AC' ? 'pass' : 'fail'); // in battles the result modal plays instead
-      else if (submission.verdict !== 'AC') play('fail');
-      onSubmitted?.(submission);
+      if (submission.state === 'queued' || submission.state === 'running') {
+        setResult({ kind: 'queued', ...submission });
+        toast.success(`Submitted. In queue${submission.position ? ` (#${submission.position})` : ''}.`);
+        waitForResult(submission.id);
+      } else {
+        finishSubmit(submission);
+      }
     } catch (err) {
       setResult({ kind: 'error', message: err.message });
       toast.error(err.message);
     } finally {
       setBusy(null);
     }
-  }, [problem.slug, language, code, roomId, contestSlug, assessmentToken, toast, onSubmitted, flushDraft]);
+  }, [problem.slug, language, code, roomId, contestSlug, assessmentToken, toast, flushDraft, waitForResult, finishSubmit]);
 
   // Ctrl/Cmd+Enter = run, Ctrl/Cmd+Shift+Enter = submit
   const handleMount = (editor, monaco) => {
@@ -317,7 +361,7 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
             </label>
           </div>
         ) : (
-          <ResultPanel result={result} busy={busy === 'submit' || busy === 'samples' || busy === 'run'} points={points} />
+          <ResultPanel result={result} busy={busy === 'submit' || busy === 'samples' || busy === 'run'} points={points} dryRun={dryRun} />
         )}
       </Panel>
     </div>

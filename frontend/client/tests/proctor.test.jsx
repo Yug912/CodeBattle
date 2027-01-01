@@ -114,6 +114,67 @@ describe('useProctor', () => {
   });
 });
 
+describe('useProctor: one warning per time away', () => {
+  let focused = true;
+  beforeEach(() => {
+    focused = true;
+    document.hasFocus = () => focused;
+  });
+  const goAway = () => act(() => {
+    focused = false;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const comeBack = () => act(() => {
+    focused = true;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const violations = () => api.reportViolation.mock.calls.filter((c) => c[1] !== 'back');
+
+  it('leaving again right after coming back is a new warning (it used to be swallowed)', async () => {
+    vi.useFakeTimers();
+    api.reportViolation.mockResolvedValue({ warnings: 1, maxWarnings: 3, counted: true, disqualified: false });
+    render(<Probe active />);
+    await act(() => hook.start());
+    goAway();
+    goAway(); // still away: merged
+    expect(violations()).toHaveLength(1);
+    comeBack();
+    await act(async () => vi.advanceTimersByTime(500));
+    goAway(); // within a second of the first time
+    expect(violations()).toHaveLength(2);
+  });
+
+  it('with an away limit, tells the server when the user is back; being removed then is shown', async () => {
+    vi.useFakeTimers();
+    api.reportViolation.mockImplementation(async (_slug, type) =>
+      type === 'back' ? { warnings: 1, maxWarnings: 3, disqualified: true, removedFor: 'away' } : { warnings: 1, maxWarnings: 3, counted: true, disqualified: false },
+    );
+    const onDisqualified = vi.fn();
+    render(<Probe active trackAway onDisqualified={onDisqualified} />);
+    await act(() => hook.start());
+    goAway();
+    await act(async () => vi.advanceTimersByTime(2000)); // still away: nothing more sent
+    expect(api.reportViolation.mock.calls.map((c) => c[1])).toEqual(['tab_hidden']);
+    comeBack();
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(api.reportViolation).toHaveBeenLastCalledWith('c1', 'back', undefined);
+    expect(onDisqualified).toHaveBeenCalledWith(expect.objectContaining({ removedFor: 'away' }));
+  });
+
+  it('without an away limit, never sends "back"', async () => {
+    vi.useFakeTimers();
+    api.reportViolation.mockResolvedValue({ warnings: 1, maxWarnings: 3, counted: true, disqualified: false });
+    render(<Probe active />);
+    await act(() => hook.start());
+    goAway();
+    comeBack();
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(api.reportViolation.mock.calls.map((c) => c[1])).toEqual(['tab_hidden']);
+  });
+});
+
 describe('useClipboardBlock (every running contest, proctored or not)', () => {
   function Box({ active, onBlocked, onInnerPaste }) {
     useClipboardBlock(active, onBlocked);

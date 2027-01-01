@@ -51,7 +51,9 @@ describe('Contest editor with a saved remix', () => {
     );
 
     // the built problem came back into the list (tab closed and reopened), with its yellow label and the assistant beside it
-    expect(await screen.findByText('Lantern Row', { selector: 'span' })).toBeInTheDocument();
+    const chosen = await screen.findByText('Lantern Row', { selector: 'a' });
+    expect(chosen).toHaveAttribute('href', '/problems/lantern-row'); // opens the problem in a new tab
+    expect(chosen).toHaveAttribute('target', '_blank');
     expect(api.findRemixSession).toHaveBeenCalledWith(undefined); // from the server, not this browser's storage
     expect(await screen.findByTestId('ai-label')).toHaveTextContent('AI-made: not checked by you yet');
     expect(screen.getByTestId('contest-assistant')).toBeInTheDocument();
@@ -67,5 +69,20 @@ describe('Contest editor with a saved remix', () => {
     await waitFor(() => expect(api.createContest).toHaveBeenCalledTimes(1));
     expect(api.createContest.mock.calls[0][0].problems).toEqual([{ slug: 'lantern-row', points: 100 }]);
     await waitFor(() => expect(api.linkRemixSession).toHaveBeenCalledWith('s9', 'remix-cup'));
+  });
+
+  it('opens a problem from the picker list in a new tab, so the contest form is kept', async () => {
+    api.findRemixSession.mockResolvedValue({ session: null });
+    api.problems.mockResolvedValueOnce({ problems: [{ slug: 'coin-staircase', title: 'Coin Staircase', difficulty: 'easy', official: true }] });
+    render(
+      <MemoryRouter initialEntries={['/contests/new']}>
+        <Routes>
+          <Route path="/contests/new" element={<ContestEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const link = await screen.findByRole('link', { name: 'Coin Staircase' });
+    expect(link).toHaveAttribute('href', '/problems/coin-staircase');
+    expect(link).toHaveAttribute('target', '_blank');
   });
 });

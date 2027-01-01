@@ -65,7 +65,7 @@ function Samples({ result }) {
 }
 
 /** Shows a Run result ({ kind:'run' }), sample results ({ kind:'samples' }) or a Submission ({ kind:'submit' }). */
-export default function ResultPanel({ result, busy, points }) {
+export default function ResultPanel({ result, busy, points, dryRun }) {
   if (busy) {
     return (
       <Empty>
@@ -75,6 +75,19 @@ export default function ResultPanel({ result, busy, points }) {
   }
   if (!result) return <Empty>You must run your code first.</Empty>;
   if (result.kind === 'error') return <div className="p-4 text-sm text-rose-400">{result.message}</div>;
+  if (result.kind === 'queued') {
+    return (
+      <div className="space-y-2 p-4" data-testid="submission-queued">
+        <span className="flex items-center gap-2 font-medium text-zinc-200">
+          <Loader2 size={16} className="animate-spin text-brand-400" />
+          {result.state === 'running' ? 'Running your code…' : `In queue${result.position ? ` · #${result.position}` : ''}`}
+        </span>
+        <p className="text-sm text-zinc-400">
+          Submitted at {new Date(result.createdAt).toLocaleTimeString()}. That's the time that counts, even if the result comes after the contest ends. You can keep working meanwhile.
+        </p>
+      </div>
+    );
+  }
 
   if (result.kind === 'samples') {
     if (result.compileError) {
@@ -111,6 +124,17 @@ export default function ResultPanel({ result, busy, points }) {
           </span>
         )}
       </div>
+      {result.kind === 'submit' && result.verdict === 'AC' && dryRun && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm" data-testid="dry-run-partial-result">
+          <span className="font-medium text-amber-300">Partially submitted</span>
+          <span className="text-zinc-300">
+            You earned {result.score}{points ? ` / ${points}` : ''} pts ({dryRun.codeShare}%). The remaining {100 - dryRun.codeShare}% comes from the Dry Run.
+          </span>
+          <button type="button" className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-amber-300 hover:underline" onClick={dryRun.onGo}>
+            Go to the Dry Run →
+          </button>
+        </div>
+      )}
       {result.verdict === 'AC' && (
         <div className="inline-flex items-center gap-2 rounded-lg bg-white/[0.06] px-3 py-2 text-sm">
           <Clock size={14} className="text-zinc-400" /> Runtime <b className="font-mono">{result.timeMs} ms</b>

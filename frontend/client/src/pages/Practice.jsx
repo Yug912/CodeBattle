@@ -24,7 +24,8 @@ function Submissions({ list, onLoad }) {
       </div>
       <ul>
         {list.map((s) => {
-          const v = VERDICTS[s.verdict];
+          // contest submissions waiting in the judge queue have no verdict yet
+          const v = VERDICTS[s.verdict] ?? { label: s.state === 'error' ? 'Not judged' : 'Judging…', cls: 'text-zinc-400' };
           return (
             <li key={s.id} className="grid grid-cols-[1fr_5.5rem_4.5rem_5rem] items-center gap-3 rounded-lg px-3 py-2.5 text-sm odd:bg-white/[0.03]">
               <span className="min-w-0">

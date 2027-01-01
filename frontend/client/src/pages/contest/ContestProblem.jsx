@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useNow } from '../../hooks/useNow';
@@ -7,6 +7,7 @@ import ProblemView from '../../components/ProblemView';
 import Workspace from '../../components/Workspace';
 import Spinner from '../../components/Spinner';
 import DryRunPanel from '../../components/DryRunPanel';
+import DryRunCases from '../../components/DryRunCases';
 import { useContestShell } from './ContestShell';
 import { SplitPane } from '../../components/SplitPane';
 import Panel, { WorkspaceFrame } from '../../components/Panel';
@@ -21,6 +22,15 @@ export default function ContestProblem() {
   const now = useNow(1000);
   const { proctor } = useContestShell();
   const [dryRunning, setDryRunning] = useState(false);
+  const [dryState, setDryState] = useState(null);
+  const [flash, setFlash] = useState(false);
+  const dryRef = useRef(null);
+  // "Go to the Dry Run": bring the panel into view and highlight it for a moment
+  const goToDryRun = useCallback(() => {
+    dryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    setFlash(true);
+    setTimeout(() => setFlash(false), 1500);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -49,13 +59,16 @@ export default function ContestProblem() {
   const status = liveStatus(contest, now);
   const index = contest.problems?.findIndex((p) => p.slug === problemSlug) ?? -1;
   const removed = proctor.disqualified;
-  const ranked = status === 'running' && contest.joined && !removed;
+  const finished = proctor.finished;
+  const ranked = status === 'running' && contest.joined && !removed && !finished;
   const banner = removed
-    ? "You were removed from this contest after too many proctoring warnings. You can read the problem but can't submit."
+    ? `You were removed from this contest. You can read the problem but can't submit. Think it was a mistake? Contact the host, ${contest.owner?.username ?? 'the organiser'}.`
+    : finished
+      ? "You've submitted and left this contest. Your score is final; anything you submit now is practice."
     : status === 'ended'
       ? 'The contest has ended. Submissions now count as practice.'
-      : contest.isOwner
-        ? "You're the host: your submissions are practice and aren't ranked."
+      : contest.canManage
+        ? `You're ${contest.isOwner ? 'the host' : 'a moderator'}: your submissions are practice and aren't ranked.`
         : !contest.joined
           ? 'Join the contest to have your submissions scored.'
           : null;
@@ -80,14 +93,21 @@ export default function ContestProblem() {
         className="min-h-0 flex-1"
         left={
           <Panel className="h-[70vh] lg:h-full" tabs={[['description', 'Description', FileText]]} bodyClassName="overflow-y-auto">
-            <ProblemView problem={data.problem} />
+            <ProblemView
+              problem={data.problem}
+              afterExamples={
+                ranked && data.dryRun?.enabled ? (
+                  <DryRunCases settings={data.dryRun} points={data.points} unlocked={!!dryState?.unlocked} attempt={dryState?.attempt} onGo={goToDryRun} />
+                ) : null
+              }
+            />
           </Panel>
         }
         right={
         <div className="flex h-[720px] flex-col gap-2 lg:h-full">
           {ranked && data.dryRun?.enabled && (
-            <div className="max-h-[50%] shrink-0 overflow-y-auto rounded-lg bg-surface-1 p-2">
-              <DryRunPanel slug={slug} problemSlug={problemSlug} solved={!!data.my?.solved} onRunning={setDryRunning} onScored={load} />
+            <div ref={dryRef} className={`max-h-[50%] shrink-0 overflow-y-auto rounded-lg bg-surface-1 p-2 transition-shadow ${flash ? 'ring-2 ring-amber-400' : ''}`} data-testid="dry-run-area">
+              <DryRunPanel slug={slug} problemSlug={problemSlug} solved={!!data.my?.solved} onRunning={setDryRunning} onScored={load} onState={setDryState} />
             </div>
           )}
           <div className="min-h-0 flex-1">
@@ -100,6 +120,7 @@ export default function ContestProblem() {
             noClipboard={proctor.noClipboard}
             onSubmitted={ranked ? load : undefined}
             lockedReason={dryRunning ? 'Locked during your Dry Run' : undefined}
+            dryRun={ranked && data.dryRun?.enabled ? { codeShare: data.dryRun.codeShare, onGo: goToDryRun } : undefined}
           />
           </div>
         </div>

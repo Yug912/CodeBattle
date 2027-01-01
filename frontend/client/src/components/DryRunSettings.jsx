@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { PencilLine, Plus, X } from 'lucide-react';
 import { api } from '../lib/api';
 
-export const DRY_RUN_DEFAULTS = { enabled: false, codeShare: 70, timerSec: 90, wrongRule: 'one_attempt' };
+export const DRY_RUN_DEFAULTS = { enabled: false, codeShare: 80, timerSec: 90, wrongRule: 'one_attempt' };
 export const inputsNeeded = (rule) => (rule === 'retry' ? 4 : 2);
 
 /** Problems without enough Dry Run inputs: [{ slug, title, have, need }] (empty when Dry Run is off) */
@@ -36,6 +36,7 @@ export default function DryRunSettings({ dryRun, inputs, problems, counts, onCou
 
   const set = (k, v) => onChange({ ...dryRun, [k]: v });
   const need = inputsNeeded(dryRun.wrongRule);
+  const noTimer = Number(dryRun.timerSec) === 0;
   const updateInput = (i, patch) => onInputs(inputs.map((h, j) => (j === i ? { ...h, ...patch } : h)));
 
   return (
@@ -45,7 +46,7 @@ export default function DryRunSettings({ dryRun, inputs, problems, counts, onCou
         <span>
           <span className="flex items-center gap-1.5 font-medium"><PencilLine size={15} className="text-amber-300" /> Dry Run</span>
           <span className="block text-xs text-zinc-400">
-            Passing every test gives part of the points. For the rest, participants work out the output of 2 small inputs by hand, against a timer.
+            Passing every test gives part of the points. For the rest, participants work out the output of 2 small inputs by hand.
             {disabled && ' Locked: the contest has started.'}
           </span>
         </span>
@@ -61,8 +62,16 @@ export default function DryRunSettings({ dryRun, inputs, problems, counts, onCou
             </label>
             <label className="block text-sm">
               <span className="label">Timer (both inputs)</span>
-              <span className="flex items-center gap-1">
-                <input type="number" min={30} max={600} className="input py-1" value={dryRun.timerSec} onChange={(e) => set('timerSec', e.target.value)} disabled={disabled} aria-label="Timer in seconds" />s
+              {noTimer ? (
+                <span className="flex h-[30px] items-center text-zinc-300">No timer</span>
+              ) : (
+                <span className="flex items-center gap-1">
+                  <input type="number" min={30} max={600} className="input py-1" value={dryRun.timerSec} onChange={(e) => set('timerSec', e.target.value)} disabled={disabled} aria-label="Timer in seconds" />s
+                </span>
+              )}
+              <span className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400">
+                <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-500" checked={noTimer} onChange={(e) => set('timerSec', e.target.checked ? 0 : 90)} disabled={disabled} aria-label="No timer" />
+                No timer
               </span>
             </label>
             <label className="block text-sm">
@@ -70,12 +79,15 @@ export default function DryRunSettings({ dryRun, inputs, problems, counts, onCou
               <select className="input py-1" value={dryRun.wrongRule} onChange={(e) => set('wrongRule', e.target.value)} disabled={disabled}>
                 <option value="one_attempt">One attempt</option>
                 <option value="retry">One retry, new input, half points</option>
+                <option value="unlimited">Unlimited attempts, same input</option>
               </select>
             </label>
           </div>
           <p className="text-xs text-zinc-500">
             Each correct answer is worth {(100 - Number(dryRun.codeShare || 0)) / 2}% of a problem's points
-            {dryRun.wrongRule === 'retry' && `, a correct retry ${(100 - Number(dryRun.codeShare || 0)) / 4}%`}. Each problem needs at least {need} small inputs
+            {dryRun.wrongRule === 'retry' && `, a correct retry ${(100 - Number(dryRun.codeShare || 0)) / 4}%`}
+            {dryRun.wrongRule === 'unlimited' && ', with as many tries as they like on the same input'}.
+            {noTimer && ' With no timer, Run and Submit stay locked until they finish or stop the Dry Run (or the contest ends).'} Each problem needs at least {need} small inputs
             (input up to {limits.input} characters, output up to {limits.output}). Public examples are never used.
           </p>
           <ul className="space-y-3">
