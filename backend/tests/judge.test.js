@@ -48,6 +48,18 @@ describe.each(Object.keys(PROGRAMS))('judge: %s', async (lang) => {
   }
 });
 
+describe('C++ standards', async () => {
+  const available = await localToolchainAvailable('cpp');
+  // the compiler reports its standard in __cplusplus (C++23 is above 202002); std::ranges::sort needs C++20
+  const cpp23 = '#include <iostream>\nstatic_assert(__cplusplus > 202002L);\nint main(){long long a,b; std::cin>>a>>b; std::cout<<a+b;}';
+  const cpp20 = '#include <algorithm>\n#include <iostream>\n#include <vector>\nint main(){long long a,b; std::cin>>a>>b; std::vector<long long> v{b,a}; std::ranges::sort(v); std::cout<<v[0]+v[1];}';
+  it.skipIf(!available)('C++20 and C++23 compile with their standard; C++17 rejects C++23 code', async () => {
+    expect((await judge({ language: 'cpp20', code: cpp20, tests, timeLimitMs: 5000 })).verdict).toBe('AC');
+    expect((await judge({ language: 'cpp23', code: cpp23, tests, timeLimitMs: 5000 })).verdict).toBe('AC');
+    expect((await judge({ language: 'cpp', code: cpp23, tests, timeLimitMs: 5000 })).verdict).toBe('CE');
+  });
+});
+
 describe('judge details', () => {
   it('reveals sample data on failure but hides hidden-test data', async () => {
     const sampleFail = await judge({ language: 'python', code: 'print(0)', tests });

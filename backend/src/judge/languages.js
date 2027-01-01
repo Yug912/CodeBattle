@@ -17,6 +17,25 @@ export const LANGUAGES = {
     image: 'gcc:13',
     timeFactor: 1,
   },
+  // same compiler (gcc 13), newer standards. gcc 13 has no <print> yet (std::print arrives in gcc 14)
+  cpp20: {
+    name: 'C++20 (g++)',
+    monaco: 'cpp',
+    file: 'main.cpp',
+    compile: ['g++', '-O2', '-std=c++20', '-o', 'main', 'main.cpp'],
+    run: ['./main'],
+    image: 'gcc:13',
+    timeFactor: 1,
+  },
+  cpp23: {
+    name: 'C++23 (g++)',
+    monaco: 'cpp',
+    file: 'main.cpp',
+    compile: ['g++', '-O2', '-std=c++23', '-o', 'main', 'main.cpp'],
+    run: ['./main'],
+    image: 'gcc:13',
+    timeFactor: 1,
+  },
   python: {
     name: 'Python 3',
     monaco: 'python',
