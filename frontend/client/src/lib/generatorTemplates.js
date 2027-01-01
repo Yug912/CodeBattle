@@ -2,13 +2,17 @@
  * Starting points for test generators. A generator reads the test number i (1, 2, 3, …) from stdin and
  * prints ONE test input. Seeding the RNG with i makes every test reproducible.
  * Convention used by every template: tests 1–3 are tiny edge cases, every 5th test is max size, the rest random.
- * Tests are capped at 256 KB, so "max size" here is ~20 000 numbers.
+ * Every template starts with a LIMITS block: the author sets it to the problem's constraints, because an input
+ * outside them makes the accepted solution misbehave and its outputs untrustworthy.
+ * Tests are capped at 256 KB, so the default "max size" is ~20 000 numbers.
  */
 const CPP_HEAD = `#include <bits/stdc++.h>
 using namespace std;
 
 // Test generator: reads the test number i and prints ONE test input.
 // Same i -> same test (the random seed is i). Tests 1-3 tiny, every 5th test max size.
+// IMPORTANT: set LIMITS to your problem's constraints. Inputs outside them make your
+// solution misbehave, and then no tests can be trusted.
 int main() {
     int i; cin >> i;
     mt19937_64 rng(i);
@@ -18,6 +22,8 @@ const PY_HEAD = `import random, sys
 
 # Test generator: reads the test number i and prints ONE test input.
 # Same i -> same test (the random seed is i). Tests 1-3 tiny, every 5th test max size.
+# IMPORTANT: set LIMITS to your problem's constraints. Inputs outside them make your
+# solution misbehave, and then no tests can be trusted.
 i = int(sys.stdin.readline())
 random.seed(i)
 `;
@@ -32,40 +38,66 @@ export const GENERATOR_KINDS = [
 
 const T = {
   array: {
-    cpp: `${CPP_HEAD}    int n = i <= 3 ? i : (i % 5 == 0 ? 20000 : rnd(1, 1000));
+    cpp: `${CPP_HEAD}    // ---- LIMITS: set these to your problem's constraints ----
+    const long long MAX_N = 20000;                          // 1 <= n <= MAX_N
+    const long long MIN_V = -1000000000, MAX_V = 1000000000; // MIN_V <= a[k] <= MAX_V
+    // ----------------------------------------------------------
+    long long n = i <= 3 ? min<long long>(i, MAX_N) : (i % 5 == 0 ? MAX_N : rnd(1, min(MAX_N, 1000LL)));
     cout << n << "\\n";
-    for (int k = 0; k < n; k++) cout << rnd(-1000000000, 1000000000) << (k + 1 < n ? ' ' : '\\n');
+    for (int k = 0; k < n; k++) cout << rnd(MIN_V, MAX_V) << (k + 1 < n ? ' ' : '\\n');
 }
 `,
-    python: `${PY_HEAD}n = i if i <= 3 else (20000 if i % 5 == 0 else random.randint(1, 1000))
+    python: `${PY_HEAD}# ---- LIMITS: set these to your problem's constraints ----
+MAX_N = 20000                         # 1 <= n <= MAX_N
+MIN_V, MAX_V = -10**9, 10**9          # MIN_V <= a[k] <= MAX_V
+# ----------------------------------------------------------
+n = min(i, MAX_N) if i <= 3 else (MAX_N if i % 5 == 0 else random.randint(1, min(MAX_N, 1000)))
 print(n)
-print(*(random.randint(-10**9, 10**9) for _ in range(n)))
+print(*(random.randint(MIN_V, MAX_V) for _ in range(n)))
 `,
   },
   pair: {
-    cpp: `${CPP_HEAD}    long long hi = i <= 3 ? 10 : (i % 5 == 0 ? 1000000000000000000LL : 1000000);
-    cout << rnd(1, hi) << ' ' << rnd(1, hi) << "\\n";
+    cpp: `${CPP_HEAD}    // ---- LIMITS: set these to your problem's constraints ----
+    const long long MIN_V = 1, MAX_V = 1000000000000000000LL; // MIN_V <= a, b <= MAX_V
+    // ----------------------------------------------------------
+    long long hi = i <= 3 ? min(MAX_V, MIN_V + 9) : (i % 5 == 0 ? MAX_V : min(MAX_V, MIN_V + 1000000));
+    cout << rnd(MIN_V, hi) << ' ' << rnd(MIN_V, hi) << "\\n";
 }
 `,
-    python: `${PY_HEAD}hi = 10 if i <= 3 else (10**18 if i % 5 == 0 else 10**6)
-print(random.randint(1, hi), random.randint(1, hi))
+    python: `${PY_HEAD}# ---- LIMITS: set these to your problem's constraints ----
+MIN_V, MAX_V = 1, 10**18              # MIN_V <= a, b <= MAX_V
+# ----------------------------------------------------------
+hi = min(MAX_V, MIN_V + 9) if i <= 3 else (MAX_V if i % 5 == 0 else min(MAX_V, MIN_V + 10**6))
+print(random.randint(MIN_V, hi), random.randint(MIN_V, hi))
 `,
   },
   string: {
-    cpp: `${CPP_HEAD}    int n = i <= 3 ? i : (i % 5 == 0 ? 200000 : rnd(1, 1000));
-    string abc = i % 2 ? "ab" : "abcdefghijklmnopqrstuvwxyz";   // small alphabets give more repeats
+    cpp: `${CPP_HEAD}    // ---- LIMITS: set these to your problem's constraints ----
+    const int MAX_LEN = 200000;                 // 1 <= |s| <= MAX_LEN
+    const string LETTERS = "abcdefghijklmnopqrstuvwxyz"; // characters allowed in s
+    // ----------------------------------------------------------
+    int n = i <= 3 ? min(i, MAX_LEN) : (i % 5 == 0 ? MAX_LEN : (int)rnd(1, min(MAX_LEN, 1000)));
+    string abc = i % 2 ? LETTERS.substr(0, 2) : LETTERS;   // small alphabets give more repeats
     string s(n, 'a');
     for (auto &c : s) c = abc[rnd(0, abc.size() - 1)];
     cout << s << "\\n";
 }
 `,
-    python: `${PY_HEAD}n = i if i <= 3 else (200000 if i % 5 == 0 else random.randint(1, 1000))
-abc = "ab" if i % 2 else "abcdefghijklmnopqrstuvwxyz"  # small alphabets give more repeats
+    python: `${PY_HEAD}# ---- LIMITS: set these to your problem's constraints ----
+MAX_LEN = 200000                      # 1 <= len(s) <= MAX_LEN
+LETTERS = "abcdefghijklmnopqrstuvwxyz"  # characters allowed in s
+# ----------------------------------------------------------
+n = min(i, MAX_LEN) if i <= 3 else (MAX_LEN if i % 5 == 0 else random.randint(1, min(MAX_LEN, 1000)))
+abc = LETTERS[:2] if i % 2 else LETTERS  # small alphabets give more repeats
 print("".join(random.choice(abc) for _ in range(n)))
 `,
   },
   grid: {
-    cpp: `${CPP_HEAD}    int R = i <= 3 ? i : (i % 5 == 0 ? 400 : rnd(1, 50)), C = i <= 3 ? i : (i % 5 == 0 ? 400 : rnd(1, 50));
+    cpp: `${CPP_HEAD}    // ---- LIMITS: set these to your problem's constraints ----
+    const int MAX_R = 400, MAX_C = 400;   // 1 <= R <= MAX_R, 1 <= C <= MAX_C
+    // ----------------------------------------------------------
+    int R = i <= 3 ? min(i, MAX_R) : (i % 5 == 0 ? MAX_R : (int)rnd(1, min(MAX_R, 50)));
+    int C = i <= 3 ? min(i, MAX_C) : (i % 5 == 0 ? MAX_C : (int)rnd(1, min(MAX_C, 50)));
     int wall = rnd(0, 40);   // % of walls
     cout << R << ' ' << C << "\\n";
     for (int r = 0; r < R; r++) {
@@ -74,7 +106,15 @@ print("".join(random.choice(abc) for _ in range(n)))
     }
 }
 `,
-    python: `${PY_HEAD}R, C = (i, i) if i <= 3 else ((400, 400) if i % 5 == 0 else (random.randint(1, 50), random.randint(1, 50)))
+    python: `${PY_HEAD}# ---- LIMITS: set these to your problem's constraints ----
+MAX_R, MAX_C = 400, 400               # 1 <= R <= MAX_R, 1 <= C <= MAX_C
+# ----------------------------------------------------------
+if i <= 3:
+    R, C = min(i, MAX_R), min(i, MAX_C)
+elif i % 5 == 0:
+    R, C = MAX_R, MAX_C
+else:
+    R, C = random.randint(1, min(MAX_R, 50)), random.randint(1, min(MAX_C, 50))
 wall = random.randint(0, 40)  # % of walls
 print(R, C)
 for _ in range(R):
@@ -82,7 +122,10 @@ for _ in range(R):
 `,
   },
   tree: {
-    cpp: `${CPP_HEAD}    int n = i <= 3 ? i : (i % 5 == 0 ? 15000 : rnd(2, 1000));
+    cpp: `${CPP_HEAD}    // ---- LIMITS: set these to your problem's constraints ----
+    const int MAX_N = 15000;              // 2 <= n <= MAX_N
+    // ----------------------------------------------------------
+    int n = i <= 3 ? min(i + 1, MAX_N) : (i % 5 == 0 ? MAX_N : (int)rnd(2, min(MAX_N, 1000)));
     vector<int> label(n);
     iota(label.begin(), label.end(), 1);
     shuffle(label.begin(), label.end(), rng);
@@ -94,7 +137,10 @@ for _ in range(R):
     }
 }
 `,
-    python: `${PY_HEAD}n = i if i <= 3 else (15000 if i % 5 == 0 else random.randint(2, 1000))
+    python: `${PY_HEAD}# ---- LIMITS: set these to your problem's constraints ----
+MAX_N = 15000                         # 2 <= n <= MAX_N
+# ----------------------------------------------------------
+n = min(i + 1, MAX_N) if i <= 3 else (MAX_N if i % 5 == 0 else random.randint(2, min(MAX_N, 1000)))
 label = list(range(1, n + 1))
 random.shuffle(label)
 print(n)
@@ -109,26 +155,42 @@ for v in range(1, n):
 const OTHER = {
   javascript: `// Test generator: reads the test number i and prints ONE test input.
 // Tests 1-3 tiny, every 5th test max size. (Seeded RNG so the same i gives the same test.)
+// IMPORTANT: set LIMITS to your problem's constraints. Inputs outside them make your
+// solution misbehave, and then no tests can be trusted.
 const i = Number(require('fs').readFileSync(0, 'utf8').trim());
 let seed = i * 2654435761 % 4294967296;
 const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
 const rnd = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
 
-const n = i <= 3 ? i : (i % 5 === 0 ? 20000 : rnd(1, 1000));
+// ---- LIMITS: set these to your problem's constraints ----
+const MAX_N = 20000;                  // 1 <= n <= MAX_N
+const MIN_V = -1e9, MAX_V = 1e9;      // MIN_V <= a[k] <= MAX_V
+// ----------------------------------------------------------
+const n = i <= 3 ? Math.min(i, MAX_N) : (i % 5 === 0 ? MAX_N : rnd(1, Math.min(MAX_N, 1000)));
 console.log(n);
-console.log(Array.from({ length: n }, () => rnd(-1e9, 1e9)).join(' '));
+console.log(Array.from({ length: n }, () => rnd(MIN_V, MAX_V)).join(' '));
 `,
   java: `import java.util.*;
 
 // Test generator: reads the test number i and prints ONE test input.
 // Tests 1-3 tiny, every 5th test max size. (Seeded RNG so the same i gives the same test.)
+// IMPORTANT: set LIMITS to your problem's constraints. Inputs outside them make your
+// solution misbehave, and then no tests can be trusted.
 public class Main {
+    // ---- LIMITS: set these to your problem's constraints ----
+    static final int MAX_N = 20000;                          // 1 <= n <= MAX_N
+    static final long MIN_V = -1_000_000_000L, MAX_V = 1_000_000_000L; // MIN_V <= a[k] <= MAX_V
+    // ----------------------------------------------------------
+
     public static void main(String[] args) {
         int i = new Scanner(System.in).nextInt();
         Random rng = new Random(i);
-        int n = i <= 3 ? i : (i % 5 == 0 ? 20000 : 1 + rng.nextInt(1000));
+        int n = i <= 3 ? Math.min(i, MAX_N) : (i % 5 == 0 ? MAX_N : 1 + rng.nextInt(Math.min(MAX_N, 1000)));
         StringBuilder sb = new StringBuilder().append(n).append('\\n');
-        for (int k = 0; k < n; k++) sb.append(rng.nextInt(2_000_000_001) - 1_000_000_000).append(k + 1 < n ? ' ' : '\\n');
+        for (int k = 0; k < n; k++) {
+            long v = MIN_V + (long) Math.floor(rng.nextDouble() * (MAX_V - MIN_V + 1));
+            sb.append(v).append(k + 1 < n ? ' ' : '\\n');
+        }
         System.out.print(sb);
     }
 }
@@ -137,5 +199,6 @@ public class Main {
 
 /** Template code for a kind in a language (Java/JavaScript only have the array template). */
 export function generatorTemplate(kind, language) {
+  if (language === 'cpp20' || language === 'cpp23') language = 'cpp'; // same templates for every C++ standard
   return T[kind]?.[language] ?? OTHER[language] ?? T.array.cpp;
 }

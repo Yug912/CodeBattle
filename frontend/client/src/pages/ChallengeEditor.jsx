@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import AiLabel from '../components/AiLabel';
 import AiChecks from '../components/AiChecks';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { api } from '../lib/api';
 import { miniMarkdown, VERDICTS } from '../lib/format';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
+import { challengeDrafts } from '../lib/challengeDrafts';
 import Spinner from '../components/Spinner';
 import { readTestZip, writeTestZip, downloadBlob, slugName } from '../lib/testZip';
 import { GENERATOR_KINDS, generatorTemplate } from '../lib/generatorTemplates';
-import { Link2, Play, Plus, TriangleAlert, Wand2 } from 'lucide-react';
+import { FileClock, Link2, Play, Plus, Save, TriangleAlert, Wand2 } from 'lucide-react';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { defineEditorTheme, useEditorTheme } from '../lib/editorTheme';
 
@@ -38,11 +40,17 @@ const EMPTY = {
   genCode: generatorTemplate('array', 'cpp'),
   genCount: 10,
 };
+export const EMPTY_FOR_TESTS = EMPTY;
+
 /** Is this code one of our untouched templates? (then switching language can swap it safely) */
 const isTemplate = (code) =>
   ['cpp', 'python', 'java', 'javascript'].some((l) => GENERATOR_KINDS.some(([k]) => generatorTemplate(k, l) === code));
+/** Monaco has one C++ mode for every standard */
+const monacoLang = (l) => (l.startsWith('cpp') ? 'cpp' : l);
 const LANGS = [
   ['cpp', 'C++17'],
+  ['cpp20', 'C++20'],
+  ['cpp23', 'C++23'],
   ['python', 'Python 3'],
   ['java', 'Java 21'],
   ['javascript', 'JavaScript'],
@@ -92,6 +100,7 @@ export default function ChallengeEditor() {
   const [imported, setImported] = useState(null); // { source, warnings }
   const zipInput = useRef(null);
   const refSection = useRef(null);
+  const acceptedBox = useRef(null); // the accepted-solution box inside Generate tests
   const [genOpen, setGenOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState(null); // { tests, skipped, duplicates, maxTimeMs } | { compileError, stage }
@@ -118,6 +127,69 @@ export default function ChallengeEditor() {
         navigate('/challenges');
       });
   }, [editing, slug]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- drafts: "Save draft" keeps the form in this browser; leaving with unsaved changes asks to save or delete ----
+  const { user } = useAuth() ?? {};
+  const baseline = useRef(null); // the form as loaded, or as last saved (draft or challenge), as JSON
+  const allowLeave = useRef(false); // set after a successful save, so navigating away isn't blocked
+  const [draftFound, setDraftFound] = useState(null); // a saved draft waiting to be restored or deleted
+  const [draftSavedAt, setDraftSavedAt] = useState(null);
+
+  useEffect(() => {
+    if (!form || baseline.current !== null) return;
+    baseline.current = JSON.stringify(form);
+    const d = challengeDrafts.load(user?.id, slug);
+    if (d && JSON.stringify(d.form) !== baseline.current) setDraftFound(d);
+  }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const dirty = !!form && baseline.current !== null && JSON.stringify(form) !== baseline.current;
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => dirtyRef.current && !allowLeave.current && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  // closing the tab or reloading: the browser shows its own "Leave site?" prompt
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const onUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [dirty]);
+
+  function saveDraft() {
+    const at = challengeDrafts.save(user?.id, slug, form);
+    if (!at) {
+      toast.error('Couldn’t save the draft in this browser');
+      return false;
+    }
+    baseline.current = JSON.stringify(form);
+    setDraftSavedAt(at);
+    setDraftFound(null);
+    toast.success('Draft saved in this browser');
+    return true;
+  }
+  function restoreDraft() {
+    baseline.current = JSON.stringify(draftFound.form);
+    setForm(draftFound.form);
+    setDraftFound(null);
+    toast.success('Draft restored');
+  }
+  function deleteDraft() {
+    challengeDrafts.clear(user?.id, slug);
+    setDraftFound(null);
+    toast.info('Draft deleted');
+  }
+  function leaveAndSave() {
+    if (saveDraft()) blocker.proceed?.();
+  }
+  function leaveAndDelete() {
+    challengeDrafts.clear(user?.id, slug);
+    blocker.proceed?.();
+  }
 
   if (!form) return <Spinner full label="Loading challenge…" />;
 
@@ -238,12 +310,12 @@ export default function ChallengeEditor() {
   // ---- generate tests: generator prints inputs, the accepted solution gives the outputs ----
   async function generate() {
     if (!form.refCode.trim()) {
-      toast.warning('Paste your accepted solution in "Reference solution" first: it computes the expected outputs');
-      refSection.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      toast.warning('Paste your accepted solution in step 1 first: it computes the expected outputs');
+      acceptedBox.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (!form.genCode.trim()) return toast.warning('Write a generator first (or pick a template)');
-    setGenerating(true);
+    setGenerating('own');
     setGenerated(null);
     try {
       const res = await api.generateTests({
@@ -256,8 +328,46 @@ export default function ChallengeEditor() {
       });
       setGenerated(res);
       if (res.compileError) toast.error(`Your ${res.stage === 'generator' ? 'generator' : 'solution'} does not compile`);
+      else if (res.untrusted) toast.error('No tests added: your solution crashed or gave different answers. See below.');
       else if (!res.tests.length) toast.error('No tests were generated. See the reasons below.');
       else toast.success(`Generated ${res.tests.length} test${res.tests.length === 1 ? '' : 's'}. Review, then add them.`);
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  /** "Generate tests with AI": the AI reads the statement + accepted code and writes the input maker and limits checker */
+  async function generateWithAi() {
+    if (!form.refCode.trim()) {
+      toast.warning('Paste your accepted solution in step 1 first: it computes the expected outputs');
+      acceptedBox.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!`${form.description}${form.inputFormat}${form.constraints}`.trim()) {
+      toast.warning('Write the statement first (at least the input format and constraints): the AI reads it to make valid inputs');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setGenerating('ai');
+    setGenerated(null);
+    try {
+      const res = await api.autoTests({
+        solution: { language: form.refLanguage, code: form.refCode },
+        statement: { title: form.title, description: form.description, inputFormat: form.inputFormat, outputFormat: form.outputFormat, constraints: form.constraints },
+        count: Math.min(50, Math.max(1, Number(form.genCount) || 10)),
+        samples: form.samples.filter((t) => t.input.trim() && t.output.trim()).map(({ input, output }) => ({ input, output })),
+        timeLimitMs: Number(form.timeLimitMs),
+        memoryLimitMb: Number(form.memoryLimitMb),
+      });
+      setGenerated(res);
+      // keep the AI's generator (it is saved with the challenge and can be edited under "Advanced")
+      if (res.generator?.code) setForm((f) => ({ ...f, genLanguage: res.generator.language, genCode: res.generator.code }));
+      if (res.compileError) toast.error('Your accepted solution does not compile');
+      else if (res.untrusted) toast.error('No tests added: your solution crashed or gave different answers on valid inputs. See below.');
+      else if (!res.tests.length) toast.error('No tests were made. See the reason below.');
+      else toast.success(`Generated ${res.tests.length} checked test${res.tests.length === 1 ? '' : 's'}. Review, then add them.`);
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -313,6 +423,8 @@ export default function ChallengeEditor() {
       if (editing) await api.updateChallenge(slug, body);
       else await api.createChallenge(body);
       toast.success(editing ? 'Challenge saved' : 'Challenge created');
+      challengeDrafts.clear(user?.id, slug); // saved for real: the draft isn't needed any more
+      allowLeave.current = true;
       navigate('/challenges');
     } catch (e2) {
       toast.error(e2.message);
@@ -345,6 +457,33 @@ export default function ChallengeEditor() {
         <Link to="/challenges" className="text-sm text-zinc-400 hover:text-white">← My challenges</Link>
         <h1 className="w-full text-2xl font-bold">{editing ? 'Edit challenge' : 'Create a challenge'}</h1>
       </div>
+
+      {draftFound && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-sm" data-testid="draft-found">
+          <FileClock size={16} className="text-sky-300" />
+          <span className="flex-1">You have a draft saved {new Date(draftFound.savedAt).toLocaleString()}.</span>
+          <button type="button" className="btn-primary py-1.5" onClick={restoreDraft}>Restore draft</button>
+          <button type="button" className="btn-secondary py-1.5" onClick={deleteDraft}>Delete draft</button>
+        </div>
+      )}
+
+      {blocker.state === 'blocked' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Unsaved changes">
+          <div className="card w-full max-w-md space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">Save your changes as a draft?</h2>
+              <p className="mt-1 text-sm text-zinc-400">
+                You’re leaving with changes that aren’t saved. A draft stays in this browser, and you can restore it when you come back.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary" onClick={leaveAndSave}>Save draft and leave</button>
+              <button type="button" className="btn-secondary text-rose-300" onClick={leaveAndDelete}>Delete changes and leave</button>
+              <button type="button" className="btn text-zinc-400 hover:text-white" onClick={() => blocker.reset?.()}>Stay</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editing && form.aiChecks && (
         <section className={`space-y-2 rounded-lg border p-4 ${form.hostCheck ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'}`} data-testid="ai-review">
@@ -484,6 +623,16 @@ export default function ChallengeEditor() {
       </Section>
 
       <Section title={`Hidden tests (${form.hiddenTests.length}/50)`} hint="Never shown to solvers. Include edge cases and a big input to catch slow solutions. Type them, import a ZIP, or generate them from a generator program plus your accepted solution.">
+        {(() => {
+          const total = [...form.samples, ...form.hiddenTests].reduce((n, t) => n + (t.input?.length ?? 0) + (t.output?.length ?? 0), 0);
+          const over = total > 8 * 1024 * 1024;
+          return (
+            <p className={`text-xs ${over ? 'text-rose-400' : 'text-zinc-500'}`} data-testid="tests-size">
+              All tests together: {total >= 1024 * 1024 ? `${(total / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(total / 1024)} KB`} of 8 MB
+              {over && ': too big to save. Remove or shrink some of the biggest tests.'}
+            </p>
+          );
+        })()}
         <div className="flex flex-wrap items-center gap-2">
           <input ref={zipInput} type="file" accept=".zip,application/zip" className="hidden" onChange={onZipChosen} data-testid="zip-input" />
           <button type="button" className="btn-secondary" onClick={() => zipInput.current?.click()} disabled={zipBusy}>
@@ -531,24 +680,74 @@ export default function ChallengeEditor() {
           <div className="space-y-3 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-4 text-sm" role="group" aria-label="Generate tests">
             <div>
               <div className="font-medium">Generate hidden tests automatically</div>
-              <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs text-zinc-400">
-                <li>
-                  Your <b>generator</b> below gets the test number <code>i</code> (1, 2, 3…) on stdin and prints <b>one</b> test input.
-                  Use <code>i</code> as the random seed, so every test can be reproduced.
-                </li>
-                <li>
-                  Your <b>accepted solution</b> (the{' '}
-                  <button type="button" className="text-sky-300 underline" onClick={() => refSection.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })}>
-                    Reference solution
-                  </button>{' '}
-                  section) runs on every input. Its output becomes the expected output. It must pass your samples first.
-                </li>
-                <li>You review the tests, then replace or append. Nothing is saved until you save the challenge.</li>
-              </ol>
+              <p className="mt-1 text-xs text-zinc-400">
+                Paste your accepted code, set the limits, and press Generate. The generator makes the inputs; your accepted code
+                gives every expected output, checked twice. Nothing is saved until you save the challenge.
+              </p>
+            </div>
+
+            <div className="space-y-2" data-testid="gen-accepted">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-medium">1. Your accepted solution</div>
+                <select className="input w-auto py-1.5" value={form.refLanguage} onChange={set('refLanguage')} aria-label="Accepted solution language">
+                  {LANGS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </div>
+              <p className="text-xs text-zinc-400">
+                Code you know is correct (for example, accepted on LeetCode or Codeforces). It must pass your samples. Same code as the{' '}
+                <button type="button" className="text-sky-300 underline" onClick={() => refSection.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })}>
+                  Reference solution
+                </button>{' '}
+                below: editing it here updates it there.
+              </p>
+              <div ref={acceptedBox} className={`h-56 overflow-hidden rounded-lg border ${form.refCode.trim() ? 'border-zinc-800' : 'border-amber-500/50'}`}>
+                <Editor
+                  theme={editorTheme} beforeMount={defineEditorTheme}
+                  language={monacoLang(form.refLanguage)}
+                  value={form.refCode}
+                  onChange={(v) => setForm((f) => ({ ...f, refCode: v ?? '' }))}
+                  options={{ fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true }}
+                />
+              </div>
               {!form.refCode.trim() && (
-                <p className="mt-2 text-xs text-amber-300"><TriangleAlert size={13} className="mr-1 inline -mt-px" />No accepted solution yet: paste it in “Reference solution” below.</p>
+                <p className="text-xs text-amber-300"><TriangleAlert size={13} className="mr-1 inline -mt-px" />Paste your accepted code above: it gives the expected outputs.</p>
               )}
             </div>
+
+            <div className="space-y-2" data-testid="gen-ai">
+              <div className="text-sm font-medium">2. Generate</div>
+              <p className="text-xs text-zinc-400">
+                The AI reads your statement (input format and constraints) and your accepted code, and writes a program that makes
+                inputs plus a checker for your limits. Our judge then drops any input outside the limits, runs your code twice on the
+                rest, and keeps only tests with the same answer both times. You see only tests that passed.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1.5 text-xs text-zinc-400">
+                  Tests
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    className="input w-20 py-1.5"
+                    value={form.genCount}
+                    onChange={(e) => setForm((f) => ({ ...f, genCount: Number(e.target.value) > 50 ? '50' : e.target.value }))}
+                    aria-label="Number of tests to generate"
+                  />
+                </label>
+                <button type="button" className="btn-primary py-1.5" onClick={generateWithAi} disabled={!!generating}>
+                  <Wand2 size={14} /> {generating === 'ai' ? 'Generating… (about a minute)' : `Generate ${Math.min(50, Math.max(1, Number(form.genCount) || 10))} tests with AI`}
+                </button>
+              </div>
+            </div>
+
+            <details className="rounded-lg border border-zinc-800 p-3" open={!isTemplate(form.genCode) && !!form.genCode.trim()}>
+              <summary className="cursor-pointer text-sm text-zinc-300">Advanced: use your own input generator</summary>
+              <div className="mt-3 space-y-3">
+            <p className="text-xs text-zinc-400">
+              Pick the template that matches your input format, then set the <b>LIMITS</b> lines to your problem’s constraints
+              (largest n, value range). It gets the test number <code>i</code> and prints <b>one</b> input. After an AI run, the
+              AI’s generator appears here and is saved with the challenge.
+            </p>
             <div className="flex flex-wrap items-center gap-2">
               <select className="input w-auto py-1.5" value={form.genLanguage} onChange={setGenLanguage} aria-label="Generator language">
                 {LANGS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -557,31 +756,21 @@ export default function ChallengeEditor() {
                 <option value="">Start from a template…</option>
                 {GENERATOR_KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
               </select>
-              <label className="flex items-center gap-1.5 text-xs text-zinc-400">
-                Tests
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  className="input w-20 py-1.5"
-                  value={form.genCount}
-                  onChange={set('genCount')}
-                  aria-label="Number of tests to generate"
-                />
-              </label>
-              <button type="button" className="btn-primary py-1.5" onClick={generate} disabled={generating}>
-                {generating ? 'Generating…' : `Generate ${Math.min(50, Math.max(1, Number(form.genCount) || 10))} tests`}
+              <button type="button" className="btn-secondary py-1.5" onClick={generate} disabled={!!generating}>
+                {generating === 'own' ? 'Generating…' : `Generate ${Math.min(50, Math.max(1, Number(form.genCount) || 10))} tests from my generator`}
               </button>
             </div>
             <div className="h-56 overflow-hidden rounded-lg border border-zinc-800">
               <Editor
                 theme={editorTheme} beforeMount={defineEditorTheme}
-                language={form.genLanguage}
+                language={monacoLang(form.genLanguage)}
                 value={form.genCode}
                 onChange={(v) => setForm((f) => ({ ...f, genCode: v ?? '' }))}
                 options={{ fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true }}
               />
             </div>
+              </div>
+            </details>
             {generated?.compileError && (
               <div>
                 <div className="mb-1 text-xs text-fuchsia-300">The {generated.stage === 'generator' ? 'generator' : 'accepted solution'} doesn’t compile:</div>
@@ -590,8 +779,35 @@ export default function ChallengeEditor() {
             )}
             {generated && !generated.compileError && (
               <div className="space-y-2" data-testid="generated">
+                {generated.failed && !generated.untrusted && (
+                  <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-200" data-testid="gen-failed">
+                    The AI tried {generated.attempts} time{generated.attempts === 1 ? '' : 's'}: {generated.failed}.
+                    {generated.tests.length > 0 ? ' The tests below still passed every check.' : ' Try again, or make the input format and constraints clearer.'}
+                  </p>
+                )}
+                {generated.untrusted && (
+                  <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200" data-testid="untrusted">
+                    <p className="font-semibold">No tests added: your solution {generated.crashed ? `crashed on ${generated.crashed} generated input${generated.crashed === 1 ? '' : 's'}` : `gave different answers on ${generated.unstable} input${generated.unstable === 1 ? '' : 's'} when run twice`}.</p>
+                    {generated.validator ? (
+                      <p className="mt-1 text-rose-200/80">
+                        These inputs passed the check against your constraints, so your accepted code most likely has a bug on valid inputs
+                        (for example an array that’s too small, or an int that overflows). Check the inputs listed below, fix the code, and
+                        generate again. If the constraints in your statement are wrong, fix them first.
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-rose-200/80">
+                        A correct solution never does that on a valid input, so none of its outputs can be trusted. Usually the generator makes
+                        inputs bigger than your problem allows. Set the <b>LIMITS</b> at the top of the generator to your problem’s constraints
+                        (largest n, value range) and generate again. If the inputs are within the limits, your solution has a bug (for example an
+                        array that’s too small).
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div>
-                  <b>{generated.tests.length}</b> test{generated.tests.length === 1 ? '' : 's'} ready
+                  <b>{generated.tests.length}</b>{generated.requested ? ` of ${generated.requested}` : ''} test{(generated.requested ?? generated.tests.length) === 1 ? '' : 's'} ready
+                  {generated.tests.length > 0 && <span className="text-emerald-400"> · every output checked twice against your solution</span>}
+                  {generated.validator && <span className="text-zinc-400"> · every input checked against your limits{generated.rejected > 0 ? ` (${generated.rejected} outside them dropped)` : ''}</span>}
                   {generated.duplicates > 0 && <span className="text-zinc-400"> · {generated.duplicates} duplicate{generated.duplicates === 1 ? '' : 's'} dropped</span>}
                   {generated.tests.length > 0 && <span className="text-zinc-400"> · slowest {generated.maxTimeMs} ms (limit {form.timeLimitMs} ms)</span>}
                 </div>
@@ -612,7 +828,7 @@ export default function ChallengeEditor() {
                 )}
                 {generated.skipped?.length > 0 && (
                   <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-300">
-                    {generated.skipped.map((k) => <li key={k.n}>Test #{k.n} skipped: {k.reason}</li>)}
+                    {generated.skipped.map((k) => <li key={k.n}>Input #{k.n} left out: {k.reason}</li>)}
                   </ul>
                 )}
                 {generated.tests.length > 0 && (
@@ -672,7 +888,7 @@ export default function ChallengeEditor() {
         <div className="h-64 overflow-hidden rounded-lg border border-zinc-800">
           <Editor
             theme={editorTheme} beforeMount={defineEditorTheme}
-            language={form.refLanguage}
+            language={monacoLang(form.refLanguage)}
             value={form.refCode}
             onChange={(v) => setForm((f) => ({ ...f, refCode: v ?? '' }))}
             options={{ fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true }}
@@ -710,7 +926,11 @@ export default function ChallengeEditor() {
 
       <div className="sticky bottom-0 -mx-4 flex gap-3 border-t border-zinc-800 bg-zinc-950/90 px-4 py-3 backdrop-blur">
         <button className="btn-primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create challenge'}</button>
+        <button type="button" className="btn-secondary" onClick={saveDraft} disabled={!dirty}><Save size={14} /> Save draft</button>
         <Link to="/challenges" className="btn-secondary">Cancel</Link>
+        <span className="ml-auto self-center text-xs text-zinc-500" data-testid="draft-status">
+          {dirty ? 'Unsaved changes' : draftSavedAt ? `Draft saved ${new Date(draftSavedAt).toLocaleTimeString()}` : ''}
+        </span>
       </div>
     </form>
   );

@@ -83,6 +83,7 @@ export const api = {
   deleteChallenge: (slug) => request(`/challenges/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
   validateChallenge: (body) => request('/challenges/validate', { method: 'POST', body }),
   generateTests: (body) => request('/challenges/generate', { method: 'POST', body }),
+  autoTests: (body) => request('/challenges/auto-tests', { method: 'POST', body }),
   importChallenge: (url) => request('/challenges/import', { method: 'POST', body: { url } }),
 
   // Recruiter assessments
