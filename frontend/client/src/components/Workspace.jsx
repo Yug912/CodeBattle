@@ -13,11 +13,15 @@ import Panel from './Panel';
 // C++ is the preferred/default language
 const FALLBACK_LANGS = [
   { id: 'cpp', name: 'C++17 (g++)', monaco: 'cpp' },
+  { id: 'cpp20', name: 'C++20 (g++)', monaco: 'cpp' },
+  { id: 'cpp23', name: 'C++23 (g++)', monaco: 'cpp' },
   { id: 'python', name: 'Python 3', monaco: 'python' },
   { id: 'java', name: 'Java 21', monaco: 'java' },
   { id: 'javascript', name: 'JavaScript (Node.js)', monaco: 'javascript' },
 ];
 let languagesCache = null;
+// C++20/C++23 use the C++ starter code
+const starterFor = (problem, language) => problem.starterCode?.[language] ?? problem.starterCode?.[language.startsWith('cpp') ? 'cpp' : language] ?? '';
 
 /**
  * Editor + Run/Submit + results. Used by Practice and Battle.
@@ -86,7 +90,7 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
   // Load the draft (or the starter code) whenever the problem or language changes
   useEffect(() => {
     const saved = drafts.load(scope, problem.slug, language);
-    setCode(saved ?? problem.starterCode?.[language] ?? '');
+    setCode(saved ?? starterFor(problem, language));
   }, [scope, problem.slug, language, problem.starterCode]);
 
   const onChange = (value = '') => {
@@ -105,7 +109,7 @@ export default function Workspace({ problem, scope = 'practice', roomId, contest
   const resetCode = () => {
     if (!confirm('Reset to starter code? Your draft for this language will be lost.')) return;
     drafts.clear(scope, problem.slug, language);
-    setCode(problem.starterCode?.[language] ?? '');
+    setCode(starterFor(problem, language));
   };
 
   const flushDraft = useCallback(() => {

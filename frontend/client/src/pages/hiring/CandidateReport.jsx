@@ -15,7 +15,7 @@ const EVENT = {
   page_unload: 'Reloaded / closed the page',
   copy_paste: 'Tried to copy/paste (blocked)',
 };
-const MONACO = { python: 'python', javascript: 'javascript', cpp: 'cpp', java: 'java' };
+const MONACO = { python: 'python', javascript: 'javascript', cpp: 'cpp', cpp20: 'cpp', cpp23: 'cpp', java: 'java' };
 
 /** One candidate: per-problem results, every submission with code, proctoring timeline */
 export default function CandidateReport() {

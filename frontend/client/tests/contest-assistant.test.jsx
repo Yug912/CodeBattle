@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { useState } from 'react';
 
 vi.mock('@monaco-editor/react', () => ({ default: ({ value, onChange }) => <textarea data-testid="monaco" value={value} onChange={(e) => onChange(e.target.value)} /> }));
@@ -115,11 +115,8 @@ describe('Host checking in the challenge editor', () => {
   });
   const renderEditor = () =>
     render(
-      <MemoryRouter initialEntries={['/challenges/lantern-row/edit']}>
-        <Routes>
-          <Route path="/challenges/:slug/edit" element={<ChallengeEditor />} />
-        </Routes>
-      </MemoryRouter>,
+      // a data router: the editor uses useBlocker to ask about drafts before leaving
+      <RouterProvider router={createMemoryRouter([{ path: '/challenges/:slug/edit', element: <ChallengeEditor /> }], { initialEntries: ['/challenges/lantern-row/edit'] })} />,
     );
 
   it('starts yellow with the real checks, and turns green after "I’ve checked this"', async () => {

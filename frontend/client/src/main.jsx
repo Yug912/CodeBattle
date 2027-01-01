@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
@@ -11,10 +11,12 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <ThemeProvider>
-    <BrowserRouter>
+// A data router (one catch-all route around the existing <Routes> in App) so pages can block navigation with
+// useBlocker, e.g. the challenge editor asking to save a draft before you leave.
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
       <ToastProvider>
         <AuthProvider>
           <SocketProvider>
@@ -24,7 +26,14 @@ createRoot(document.getElementById('root')).render(
           </SocketProvider>
         </AuthProvider>
       </ToastProvider>
-    </BrowserRouter>
+    ),
+  },
+]);
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <ThemeProvider>
+      <RouterProvider router={router} />
     </ThemeProvider>
   </StrictMode>,
 );
